@@ -8,7 +8,6 @@ import { formatCurrency, type PeriodHistoryPoint } from '@/services/expenseServi
 const props = withDefaults(
   defineProps<{
     paidAmount: number
-    paidCount: number
     totalCount: number
     completionRate: number
     history?: PeriodHistoryPoint[]
@@ -30,26 +29,32 @@ const displayRate = computed(() => {
   return Math.round(props.completionRate)
 })
 
+const hasHistoryData = computed(() =>
+  props.history.some((item) => item.totalCount > 0),
+)
+
 const chartData = computed(() => {
-  if (!props.history || props.history.length === 0) return []
+  if (!hasHistoryData.value) return []
   return props.history.map((item, index) => ({
     index,
     label: item.label,
-    value: Math.max(item.heightPercent > 0 ? item.heightPercent : 2, 2),
+    value: item.totalCount > 0 ? item.heightPercent : 0,
     paidAmount: item.paidAmount,
     totalAmount: item.totalAmount,
     heightPercent: item.heightPercent,
   }))
 })
+
+const xTickValues = computed(() => chartData.value.map((d) => d.index))
 </script>
 
 <template>
   <Card class="bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-100 dark:border-emerald-900/40 shadow-card rounded-2xl md:rounded-3xl overflow-hidden flex flex-col justify-between">
     <CardContent class="p-5 md:p-6 flex flex-col justify-between h-full space-y-4">
       <div>
-        <p class="font-medium text-muted-foreground text-[11px] uppercase tracking-wider">
+        <h2 class="font-medium text-neutral-600 dark:text-neutral-300 text-xs uppercase tracking-wider">
           PAGOS COMPLETADOS
-        </p>
+        </h2>
 
         <!-- shadcn-vue / unovis Bar Chart -->
         <div class="mt-2 w-full h-28 border-b border-emerald-100 dark:border-emerald-900/40 pb-1">
@@ -60,7 +65,8 @@ const chartData = computed(() => {
           >
             <VisXYContainer
               :data="chartData"
-              :margin="{ top: 5, bottom: 20, left: 15, right: 5 }"
+              :y-domain="[0, 100]"
+              :margin="{ top: 8, bottom: 20, left: 34, right: 6 }"
               class="h-full w-full"
             >
               <VisStackedBar
@@ -72,15 +78,16 @@ const chartData = computed(() => {
               />
               <VisAxis
                 type="x"
-                :tick-format="(i: number) => chartData[i]?.label ?? ''"
+                :tick-values="xTickValues"
+                :tick-format="(i: number | Date) => chartData[Number(i)]?.label ?? ''"
                 :grid-line="false"
                 :tick-line="false"
                 :domain-line="false"
               />
               <VisAxis
                 type="y"
-                :tick-format="() => '0'"
-                :num-ticks="1"
+                :tick-values="[0, 50, 100]"
+                :tick-format="(v: number | Date) => `${Math.round(Number(v))}%`"
                 :grid-line="false"
                 :tick-line="false"
                 :domain-line="false"
@@ -88,7 +95,7 @@ const chartData = computed(() => {
             </VisXYContainer>
           </ChartContainer>
 
-          <div v-else class="w-full h-full flex items-center justify-center text-xs text-muted-foreground">
+          <div v-else class="w-full h-full flex items-center justify-center text-xs text-neutral-600 dark:text-neutral-300">
             Sin historial registrado
           </div>
         </div>
@@ -97,17 +104,17 @@ const chartData = computed(() => {
       <!-- Bottom values -->
       <div class="flex items-end justify-between pt-1">
         <div>
-          <h4 class="font-bold text-foreground text-xl md:text-2xl tabular-nums tracking-tight">
+          <p class="font-bold text-foreground text-xl md:text-2xl tabular-nums tracking-tight">
             {{ formatCurrency(paidAmount) }}
-          </h4>
-          <p class="text-xs text-muted-foreground mt-0.5">
+          </p>
+          <p class="text-xs text-neutral-600 dark:text-neutral-300 mt-0.5">
             Pagado
           </p>
         </div>
 
         <!-- Dynamic Circular Progress Gauge -->
-        <div class="relative flex items-center justify-center size-10 shrink-0 bg-card rounded-full shadow-2xs">
-          <svg class="size-10 -rotate-90" viewBox="0 0 36 36">
+        <div class="relative flex items-center justify-center size-12 shrink-0 bg-card rounded-full shadow-2xs">
+          <svg class="size-12 -rotate-90" viewBox="0 0 36 36" aria-hidden="true">
             <!-- Background track -->
             <path
               class="text-neutral-200 dark:text-neutral-800"
@@ -127,7 +134,7 @@ const chartData = computed(() => {
               d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
             />
           </svg>
-          <span class="absolute font-bold text-[10.5px] text-foreground tabular-nums">
+          <span class="absolute font-bold text-xs text-foreground tabular-nums">
             {{ displayRate }}%
           </span>
         </div>

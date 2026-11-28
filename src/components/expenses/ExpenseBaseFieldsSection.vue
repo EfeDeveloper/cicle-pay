@@ -50,7 +50,7 @@ const dueDayOptions = Array.from({ length: 31 }, (_, i) => String(i + 1))
   <div class="space-y-4 bg-card shadow-card p-5 border border-border/70 rounded-2xl">
     <div class="space-y-1">
       <p class="font-semibold text-sm">{{ props.mainTitle }}</p>
-      <p class="text-muted-foreground text-xs">{{ props.mainHint }}</p>
+      <p class="text-neutral-600 dark:text-neutral-400 text-xs">{{ props.mainHint }}</p>
     </div>
 
     <div class="flex flex-col gap-1.5">
@@ -59,9 +59,17 @@ const dueDayOptions = Array.from({ length: 31 }, (_, i) => String(i + 1))
         :id="`${props.idPrefix}-name`"
         v-model="name"
         :placeholder="props.namePlaceholder"
+        :aria-invalid="Boolean(props.errors.name)"
+        :aria-describedby="props.errors.name ? `${props.idPrefix}-name-error` : undefined"
         :class="{ 'border-destructive': props.errors.name }"
       />
-      <p v-if="props.errors.name" class="text-destructive text-xs">{{ props.errors.name }}</p>
+      <p
+        v-if="props.errors.name"
+        :id="`${props.idPrefix}-name-error`"
+        class="text-destructive text-xs"
+      >
+        {{ props.errors.name }}
+      </p>
     </div>
 
     <div class="flex flex-col gap-1.5">
@@ -72,12 +80,29 @@ const dueDayOptions = Array.from({ length: 31 }, (_, i) => String(i + 1))
         maxlength="140"
         rows="3"
         :placeholder="props.descriptionPlaceholder"
+        :aria-invalid="Boolean(props.errors.description)"
+        :aria-describedby="
+          props.errors.description
+            ? `${props.idPrefix}-description-error ${props.idPrefix}-description-count`
+            : `${props.idPrefix}-description-count`
+        "
         class="bg-card shadow-xs px-4 py-2.5 border border-input aria-invalid:border-destructive focus-visible:border-ring rounded-2xl outline-none aria-invalid:ring-destructive/20 focus-visible:ring-3 focus-visible:ring-ring/50 w-full min-h-20 placeholder:text-muted-foreground text-sm transition-[color,box-shadow]"
         :class="{ 'border-destructive': props.errors.description }"
       />
       <div class="flex justify-between">
-        <p v-if="props.errors.description" class="text-destructive text-xs">{{ props.errors.description }}</p>
-        <p class="ml-auto text-[11px] text-muted-foreground">{{ description.length }}/140</p>
+        <p
+          v-if="props.errors.description"
+          :id="`${props.idPrefix}-description-error`"
+          class="text-destructive text-xs"
+        >
+          {{ props.errors.description }}
+        </p>
+        <p
+          :id="`${props.idPrefix}-description-count`"
+          class="ml-auto text-xs text-neutral-600 dark:text-neutral-400"
+        >
+          {{ description.length }}/140
+        </p>
       </div>
     </div>
   </div>
@@ -85,14 +110,14 @@ const dueDayOptions = Array.from({ length: 31 }, (_, i) => String(i + 1))
   <div class="space-y-4 bg-card shadow-card p-5 border border-border/70 rounded-2xl">
     <div class="space-y-1">
       <p class="font-semibold text-sm">{{ props.configTitle }}</p>
-      <p class="text-muted-foreground text-xs">{{ props.configHint }}</p>
+      <p class="text-neutral-600 dark:text-neutral-400 text-xs">{{ props.configHint }}</p>
     </div>
 
     <div class="flex flex-col gap-1.5">
       <Label :for="`${props.idPrefix}-amount`">Monto</Label>
       <div class="relative">
         <span
-          class="top-1/2 left-3 absolute text-muted-foreground text-sm -translate-y-1/2 pointer-events-none"
+          class="top-1/2 left-3 absolute text-neutral-600 dark:text-neutral-400 text-sm -translate-y-1/2 pointer-events-none"
         >
           $
         </span>
@@ -104,10 +129,18 @@ const dueDayOptions = Array.from({ length: 31 }, (_, i) => String(i + 1))
           step="0.01"
           placeholder="0.00"
           class="pl-6"
+          :aria-invalid="Boolean(props.errors.amount)"
+          :aria-describedby="props.errors.amount ? `${props.idPrefix}-amount-error` : undefined"
           :class="{ 'border-destructive': props.errors.amount }"
         />
       </div>
-      <p v-if="props.errors.amount" class="text-destructive text-xs">{{ props.errors.amount }}</p>
+      <p
+        v-if="props.errors.amount"
+        :id="`${props.idPrefix}-amount-error`"
+        class="text-destructive text-xs"
+      >
+        {{ props.errors.amount }}
+      </p>
     </div>
 
     <div class="flex flex-col gap-1.5">
@@ -116,6 +149,8 @@ const dueDayOptions = Array.from({ length: 31 }, (_, i) => String(i + 1))
         <SelectTrigger
           :id="`${props.idPrefix}-category`"
           class="w-full"
+          :aria-invalid="Boolean(props.errors.category)"
+          :aria-describedby="props.errors.category ? `${props.idPrefix}-category-error` : undefined"
           :class="{ 'border-destructive': props.errors.category }"
         >
           <SelectValue placeholder="Selecciona una categoría" />
@@ -126,7 +161,13 @@ const dueDayOptions = Array.from({ length: 31 }, (_, i) => String(i + 1))
           </SelectItem>
         </SelectContent>
       </Select>
-      <p v-if="props.errors.category" class="text-destructive text-xs">{{ props.errors.category }}</p>
+      <p
+        v-if="props.errors.category"
+        :id="`${props.idPrefix}-category-error`"
+        class="text-destructive text-xs"
+      >
+        {{ props.errors.category }}
+      </p>
     </div>
 
     <div class="flex flex-col gap-1.5">
@@ -135,6 +176,8 @@ const dueDayOptions = Array.from({ length: 31 }, (_, i) => String(i + 1))
         <SelectTrigger
           :id="`${props.idPrefix}-due-day`"
           class="w-full"
+          :aria-invalid="Boolean(props.errors.dueDay)"
+          :aria-describedby="props.errors.dueDay ? `${props.idPrefix}-due-day-error` : undefined"
           :class="{ 'border-destructive': props.errors.dueDay }"
         >
           <SelectValue placeholder="Sin día fijo" />
@@ -146,7 +189,13 @@ const dueDayOptions = Array.from({ length: 31 }, (_, i) => String(i + 1))
           </SelectItem>
         </SelectContent>
       </Select>
-      <p v-if="props.errors.dueDay" class="text-destructive text-xs">{{ props.errors.dueDay }}</p>
+      <p
+        v-if="props.errors.dueDay"
+        :id="`${props.idPrefix}-due-day-error`"
+        class="text-destructive text-xs"
+      >
+        {{ props.errors.dueDay }}
+      </p>
     </div>
 
     <slot name="config-extra" />

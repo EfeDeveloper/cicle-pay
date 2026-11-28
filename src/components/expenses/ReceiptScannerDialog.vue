@@ -172,15 +172,17 @@ function handleFallbackManual() {
           </div>
           <Button
             v-if="!isProcessing"
+            type="button"
             variant="ghost"
             size="icon"
-            class="size-8 rounded-full text-muted-foreground hover:text-foreground"
+            aria-label="Cerrar"
+            class="size-11 rounded-full text-neutral-600 hover:text-foreground dark:text-neutral-400"
             @click="handleClose"
           >
             <X class="size-4" />
           </Button>
         </div>
-        <AlertDialogDescription class="text-xs sm:text-sm">
+        <AlertDialogDescription class="text-xs sm:text-sm text-neutral-600 dark:text-neutral-400">
           Sube una foto o factura para que la IA extraiga el nombre, monto, categoría y fecha automáticamente.
         </AlertDialogDescription>
       </AlertDialogHeader>
@@ -210,8 +212,9 @@ function handleFallbackManual() {
         </div>
 
         <!-- Zona Drag & Drop (Desktop y pantallas medianas) -->
-        <div
-          class="hidden sm:flex flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed p-6 text-center transition-colors cursor-pointer"
+        <button
+          type="button"
+          class="hidden sm:flex w-full flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed p-6 text-center transition-colors cursor-pointer outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
           :class="isDragging ? 'border-brand bg-brand/5' : 'border-border/80 hover:border-brand/60 hover:bg-muted/30'"
           @dragover.prevent="isDragging = true"
           @dragleave.prevent="isDragging = false"
@@ -223,11 +226,11 @@ function handleFallbackManual() {
           </div>
           <div>
             <p class="text-sm font-medium">Arrastra tu comprobante aquí o haz clic para explorar</p>
-            <p class="text-xs text-muted-foreground mt-0.5">PNG, JPG o WEBP (máx. 10 MB)</p>
+            <p class="text-xs text-neutral-600 dark:text-neutral-400 mt-0.5">PNG, JPG o WEBP (máx. 10 MB)</p>
           </div>
-        </div>
+        </button>
 
-        <p class="text-[11px] text-muted-foreground text-center">
+        <p class="text-xs text-neutral-600 dark:text-neutral-400 text-center">
           La imagen se analiza en memoria y no se almacena en el servidor.
         </p>
       </div>
@@ -242,14 +245,14 @@ function handleFallbackManual() {
           <p class="text-sm font-medium text-foreground">
             {{ status === 'ocr' ? 'Leyendo imagen con OCR...' : 'Estructurando datos con IA...' }}
           </p>
-          <p class="text-xs text-muted-foreground">
+          <p class="text-xs text-neutral-600 dark:text-neutral-400">
             {{ status === 'ocr' ? 'Detectando texto y montos en el documento.' : 'Infiriendo categoría, comercio y vencimiento.' }}
           </p>
         </div>
 
         <div class="space-y-1 px-4">
           <Progress :model-value="progressValue" class="h-2" />
-          <p class="text-[10px] text-muted-foreground text-right">
+          <p class="text-xs text-neutral-600 dark:text-neutral-400 text-right">
             {{ status === 'ocr' ? 'Paso 1 de 2' : 'Paso 2 de 2' }}
           </p>
         </div>
@@ -262,7 +265,7 @@ function handleFallbackManual() {
         </div>
         <div class="space-y-1">
           <p class="text-sm font-semibold text-foreground">No pudimos procesar el comprobante</p>
-          <p class="text-xs text-muted-foreground px-2">
+          <p class="text-xs text-neutral-600 dark:text-neutral-400 px-2">
             {{ errorMessage }}
           </p>
         </div>

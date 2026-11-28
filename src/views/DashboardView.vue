@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, defineAsyncComponent, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useExpenseStore } from '@/stores/expenseStore'
 import { useTemplateStore } from '@/stores/templateStore'
@@ -13,19 +13,24 @@ import {
 import { buildCategorySpend } from '@/lib/categorySpend'
 import HeroSpendCard from '@/components/dashboard/HeroSpendCard.vue'
 import CategoryBudgetCard from '@/components/dashboard/CategoryBudgetCard.vue'
-import PaymentCompletionCard from '@/components/dashboard/PaymentCompletionCard.vue'
-import SavingsGoalCard from '@/components/dashboard/SavingsGoalCard.vue'
-import PaymentStatusOverviewCard from '@/components/dashboard/PaymentStatusOverviewCard.vue'
 import BudgetFormSheet from '@/components/dashboard/BudgetFormSheet.vue'
 import UpcomingExpenseCard from '@/components/expenses/UpcomingExpenseCard.vue'
+import ManualExpenseFormSheet from '@/components/expenses/ManualExpenseFormSheet.vue'
+import ReceiptScannerDialog from '@/components/expenses/ReceiptScannerDialog.vue'
 import RecordDetailSheet from '@/components/records/RecordDetailSheet.vue'
 import { toExpenseDetail, type RecordDetail } from '@/lib/recordDetail'
-import type { MonthlyExpense } from '@/types/expense'
+import type { CreateManualExpenseInput, MonthlyExpense } from '@/types/expense'
 import type { BudgetFormDefaults } from '@/stores/budgetStore'
 import type { SaveBudgetInput } from '@/types/budget'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { toast } from 'vue-sonner'
 import {
   AlertDialog,
@@ -37,7 +42,23 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
-import { PackageOpen, Clock, RefreshCw, Smile } from '@lucide/vue'
+import {
+  AlertCircle,
+  ChevronDown,
+  Clock,
+  PackageOpen,
+  Plus,
+  RefreshCw,
+  Smile,
+  Sparkles,
+} from '@lucide/vue'
+
+const PaymentCompletionCard = defineAsyncComponent(
+  () => import('@/components/dashboard/PaymentCompletionCard.vue'),
+)
+const PaymentStatusOverviewCard = defineAsyncComponent(
+  () => import('@/components/dashboard/PaymentStatusOverviewCard.vue'),
+)
 
 const store = useExpenseStore()
 const templateStore = useTemplateStore()
@@ -45,13 +66,49 @@ const budgetStore = useBudgetStore()
 const period = getCurrentPeriodKey()
 const periodLabel = formatPeriodLabel(period)
 const ready = ref(false)
+const loadError = ref<string | null>(null)
 const detailOpen = ref(false)
 const detailRecord = ref<RecordDetail | null>(null)
 const sheetOpen = ref(false)
 const deleteDialogOpen = ref(false)
+const manualExpenseSheetOpen = ref(false)
+const manualExpenseSaving = ref(false)
+const scannerDialogOpen = ref(false)
+const scannedInitialData = ref<Partial<CreateManualExpenseInput> | null>(null)
 const historyPoints = ref<PeriodHistoryPoint[]>([])
 const initMonthSubmitting = ref(false)
 const initMonthLockedUntil = ref(0)
+
+function openManualExpenseSheet() {
+  scannedInitialData.value = null
+  manualExpenseSheetOpen.value = true
+}
+
+function handleScannedExpense(payload: CreateManualExpenseInput) {
+  scannedInitialData.value = payload
+  manualExpenseSheetOpen.value = true
+  toast.success('Datos extraídos del comprobante')
+}
+
+function handleFallbackManual() {
+  openManualExpenseSheet()
+}
+
+async function handleManualExpenseSaved(payload: CreateManualExpenseInput) {
+  if (manualExpenseSaving.value) return
+
+  manualExpenseSaving.value = true
+  try {
+    await store.addManualExpense(payload)
+    manualExpenseSheetOpen.value = false
+    scannedInitialData.value = null
+    syncCurrentPeriodHistory()
+  } catch {
+    // El store ya muestra el toast de error
+  } finally {
+    manualExpenseSaving.value = false
+  }
+}
 
 const formDefaults = ref<BudgetFormDefaults>({
   totalAmount: null,
@@ -65,22 +122,51 @@ function openExpenseDetail(expense: MonthlyExpense) {
   detailOpen.value = true
 }
 
-onMounted(async () => {
-  const [_, __, history] = await Promise.all([
-    store.fetchExpenses(period).catch(() => undefined),
-    templateStore.fetchTemplates().catch(() => undefined),
-    budgetStore.fetchBudget(period).catch(() => undefined),
-    getRecentPeriodsHistory(period, 6).catch(() => []),
-  ])
-  historyPoints.value = history || []
-  ready.value = true
-})
+function syncCurrentPeriodHistory() {
+  const idx = historyPoints.value.findIndex((p) => p.periodKey === period)
+  if (idx === -1) return
+
+  const { paidAmount, totalAmount, paidCount, totalCount } = store.summary
+  const heightPercent = totalAmount > 0 ? Math.round((paidAmount / totalAmount) * 100) : 0
+  const next = [...historyPoints.value]
+  next[idx] = {
+    ...next[idx],
+    paidAmount,
+    totalAmount,
+    paidCount,
+    totalCount,
+    heightPercent,
+  }
+  historyPoints.value = next
+}
+
+async function loadDashboard() {
+  ready.value = false
+  loadError.value = null
+  try {
+    const [, , , history] = await Promise.all([
+      store.fetchExpenses(period),
+      templateStore.fetchTemplates().catch(() => undefined),
+      budgetStore.fetchBudget(period).catch(() => undefined),
+      getRecentPeriodsHistory(period, 6).catch(() => []),
+    ])
+    historyPoints.value = history || []
+  } catch {
+    loadError.value = 'No se pudieron cargar los gastos de este mes. Verifica tu conexión e intenta nuevamente.'
+  } finally {
+    ready.value = true
+  }
+}
+
+onMounted(loadDashboard)
 
 async function handleToggle(id: string, status: 'pending' | 'paid') {
-  await store.toggleStatus(id, status)
-  getRecentPeriodsHistory(period, 6).then((h) => {
-    historyPoints.value = h
-  }).catch(() => undefined)
+  try {
+    await store.toggleStatus(id, status)
+    syncCurrentPeriodHistory()
+  } catch {
+    // El store revierte el cambio optimista y notifica el error
+  }
 }
 
 async function handleInitMonth() {
@@ -107,12 +193,10 @@ async function handleInitMonth() {
       toast.warning('Este mes ya estaba iniciado.')
       return
     }
-    toast.success(`${result.created} gastos generados para el mes`)
-    getRecentPeriodsHistory(period, 6).then((h) => {
-      historyPoints.value = h
-    }).catch(() => undefined)
+
+    syncCurrentPeriodHistory()
   } catch {
-    toast.error('No se pudo iniciar el mes. Intenta nuevamente.')
+    // El store ya muestra el toast de error
   } finally {
     initMonthSubmitting.value = false
   }
@@ -183,21 +267,21 @@ const showInitMonthAction = computed(
     <!-- Top Header: PERIODO ACTUAL / Agosto 2026 -->
     <div class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
       <div>
-        <p class="font-medium text-neutral-400 dark:text-neutral-500 text-[11px] uppercase tracking-wider">
+        <p class="font-medium text-neutral-600 dark:text-neutral-400 text-xs uppercase tracking-wider">
           PERIODO ACTUAL
         </p>
-        <h2 class="font-bold text-neutral-900 dark:text-neutral-50 text-2xl md:text-3xl capitalize tracking-tight mt-0.5">
+        <h1 class="font-bold text-neutral-900 dark:text-neutral-50 text-2xl md:text-3xl capitalize tracking-tight mt-0.5">
           {{ periodLabel }}
-        </h2>
+        </h1>
       </div>
 
       <Button
         v-if="showInitMonthAction"
         :disabled="store.loading || store.isGeneratingForPeriod || initMonthSubmitting"
-        class="rounded-full px-5 bg-neutral-900 text-white hover:bg-neutral-800 self-start sm:self-auto"
+        class="rounded-full px-5 bg-neutral-900 text-white hover:bg-neutral-800 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-neutral-200 self-start sm:self-auto"
         @click="handleInitMonth"
       >
-        <RefreshCw class="size-4" />
+        <RefreshCw class="size-4" aria-hidden="true" />
         Iniciar mes
       </Button>
     </div>
@@ -216,31 +300,89 @@ const showInitMonthAction = computed(
 
     <!-- Main Content -->
     <div v-else class="space-y-6">
-      <!-- Empty state when month has no expenses -->
-      <template v-if="store.expenses.length === 0">
+      <!-- Error state when initial fetch fails -->
+      <template v-if="loadError">
         <Card class="shadow-card mx-auto max-w-xl border border-border rounded-3xl">
           <CardContent class="flex flex-col items-center gap-4 py-12">
-            <div class="flex justify-center items-center bg-brand-soft rounded-full size-14 text-brand">
-              <PackageOpen class="size-7" />
+            <div class="flex justify-center items-center bg-rose-50 dark:bg-rose-950/40 rounded-full size-14 text-rose-600 dark:text-rose-400">
+              <AlertCircle class="size-7" aria-hidden="true" />
             </div>
             <div class="text-center">
-              <p class="font-semibold text-neutral-900 text-base">Sin gastos este mes</p>
-              <p class="mx-auto mt-1 max-w-[32ch] text-neutral-500 text-sm">
-                Agrega un gasto adicional para que aparezca la acción de iniciar mes.
+              <h2 class="font-semibold text-foreground text-base">Error al cargar el dashboard</h2>
+              <p class="mx-auto mt-1 max-w-[36ch] text-neutral-600 dark:text-neutral-400 text-sm">
+                {{ loadError }}
               </p>
             </div>
-            <div class="flex flex-col items-center gap-2">
-              <Button
-                @click="handleInitMonth"
-                :disabled="store.loading || store.isGeneratingForPeriod || initMonthSubmitting"
-                class="rounded-full px-5 bg-neutral-900 text-white hover:bg-neutral-800"
-              >
-                <RefreshCw class="size-4" />
-                Iniciar mes
-              </Button>
+            <Button
+              class="rounded-full px-5 bg-neutral-900 text-white hover:bg-neutral-800 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-neutral-200"
+              @click="loadDashboard"
+            >
+              <RefreshCw class="size-4" aria-hidden="true" />
+              Reintentar
+            </Button>
+          </CardContent>
+        </Card>
+      </template>
+
+      <!-- Empty state when month has no expenses -->
+      <template v-else-if="store.expenses.length === 0">
+        <Card class="shadow-card mx-auto max-w-xl border border-border rounded-3xl">
+          <CardContent class="flex flex-col items-center gap-5 py-12 px-6">
+            <div class="flex justify-center items-center bg-brand-soft rounded-full size-14 text-brand">
+              <PackageOpen class="size-7" aria-hidden="true" />
+            </div>
+            <div class="text-center space-y-2">
+              <h2 class="font-semibold text-foreground text-base">Sin gastos este mes</h2>
+              <p class="mx-auto max-w-[36ch] text-neutral-600 dark:text-neutral-400 text-sm">
+                Organiza tu mes en dos pasos:
+              </p>
+              <ol class="mx-auto max-w-[34ch] space-y-1 text-left text-neutral-600 dark:text-neutral-400 text-sm">
+                <li>
+                  <span class="font-medium text-foreground">1. Configura tus plantillas</span> con tus gastos recurrentes.
+                </li>
+                <li>
+                  <span class="font-medium text-foreground">2. Inicia el mes</span> o agrega un gasto manual.
+                </li>
+              </ol>
+            </div>
+            <div class="flex flex-col items-center gap-2.5 w-full">
+              <div class="flex flex-wrap items-center justify-center gap-2.5">
+                <DropdownMenu>
+                  <DropdownMenuTrigger as-child>
+                    <Button
+                      class="rounded-full px-5 min-h-11 gap-1.5 bg-neutral-900 text-white hover:bg-neutral-800 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-neutral-200"
+                      :disabled="manualExpenseSaving"
+                    >
+                      <Plus class="size-4" aria-hidden="true" />
+                      <span>Agregar gasto</span>
+                      <ChevronDown class="size-3.5 opacity-75" aria-hidden="true" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="center" class="w-56">
+                    <DropdownMenuItem class="cursor-pointer gap-2" @click="openManualExpenseSheet">
+                      <Plus class="w-4 h-4 text-muted-foreground" aria-hidden="true" />
+                      <span>Ingreso manual</span>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem class="cursor-pointer gap-2" @click="scannerDialogOpen = true">
+                      <Sparkles class="w-4 h-4 text-brand" aria-hidden="true" />
+                      <span>Escanear comprobante (IA)</span>
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+
+                <Button
+                  variant="outline"
+                  @click="handleInitMonth"
+                  :disabled="store.loading || store.isGeneratingForPeriod || initMonthSubmitting"
+                  class="rounded-full px-5 min-h-11"
+                >
+                  <RefreshCw class="size-4" aria-hidden="true" />
+                  Iniciar mes
+                </Button>
+              </div>
               <RouterLink
                 to="/templates"
-                class="text-neutral-500 hover:text-neutral-900 text-xs transition-colors"
+                class="inline-flex items-center min-h-11 px-3 text-neutral-600 dark:text-neutral-400 hover:text-foreground text-xs font-medium transition-colors"
               >
                 Ir a Plantillas →
               </RouterLink>
@@ -259,24 +401,25 @@ const showInitMonthAction = computed(
             <HeroSpendCard
               :spent="store.summary.totalAmount"
               :cap="budgetStore.budget?.totalAmount ?? null"
-              :period-label="periodLabel"
               @open-budget="openBudgetSheet"
             />
 
-            <!-- Sub-grid: Pagos Completados & Metas de Ahorro -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
+            <!-- Secondary bento grid: Pagos Completados & Estado General de Pagos -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 gap-5">
               <PaymentCompletionCard
                 :paid-amount="store.summary.paidAmount"
-                :paid-count="store.summary.paidCount"
                 :total-count="store.summary.totalCount"
                 :completion-rate="progressValue"
                 :history="historyPoints"
                 class="h-full"
               />
 
-              <SavingsGoalCard
-                :target-amount="150000"
-                :target-percent="15"
+              <PaymentStatusOverviewCard
+                :paid-amount="store.summary.paidAmount"
+                :pending-amount="store.summary.pendingAmount"
+                :fixed-pending-amount="fixedPendingAmount"
+                :variable-pending-amount="variablePendingAmount"
+                :pending-count="store.summary.pendingCount"
                 class="h-full"
               />
             </div>
@@ -289,10 +432,10 @@ const showInitMonthAction = computed(
             >
               <CardContent class="p-5 md:p-6 flex flex-col h-full min-h-0 gap-2.5">
                 <div class="shrink-0">
-                  <h3 class="font-bold text-base md:text-lg text-white">
+                  <h2 class="font-bold text-base md:text-lg text-white">
                     Gastos mensuales por categoría
-                  </h3>
-                  <p class="text-white/40 text-xs mt-0.5">
+                  </h2>
+                  <p class="text-white/75 text-xs mt-0.5">
                     Así se reparte el gasto este mes.
                   </p>
                 </div>
@@ -313,7 +456,7 @@ const showInitMonthAction = computed(
 
                 <RouterLink
                   to="/pending"
-                  class="shrink-0 pt-2.5 border-t border-white/10 text-white/50 hover:text-white text-xs transition-colors block text-right font-medium"
+                  class="shrink-0 pt-2.5 border-t border-white/10 text-white/75 hover:text-white text-xs transition-colors block text-right font-medium"
                 >
                   Ver todos los gastos →
                 </RouterLink>
@@ -322,68 +465,53 @@ const showInitMonthAction = computed(
           </div>
         </div>
 
-        <!-- LOWER BLOCK: Left (Próximos por pagar) & Right (Estado General de Pagos) -->
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch pt-2">
-          <!-- LEFT LOWER (7 or 8 cols): Próximos por pagar list -->
-          <div class="lg:col-span-7 xl:col-span-8 flex flex-col space-y-3">
-            <div class="flex items-center justify-between">
-              <h3 class="flex items-center gap-2 font-medium text-neutral-800 dark:text-neutral-200 text-sm">
-                <Clock class="size-4 text-neutral-500" />
-                <span>Próximos por pagar</span>
-              </h3>
-              <RouterLink
-                v-if="store.pendingExpenses.length > 0"
-                to="/pending"
-                class="text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200 text-xs transition-colors"
-              >
-                Ver pendientes ({{ store.pendingExpenses.length }}) →
-              </RouterLink>
-            </div>
-
-            <!-- List of pending expenses -->
-            <div v-if="store.pendingExpenses.length > 0" class="space-y-2.5">
-              <UpcomingExpenseCard
-                v-for="expense in store.pendingExpenses.slice(0, 4)"
-                :key="expense.id"
-                :expense="expense"
-                @toggle="handleToggle"
-                @view="openExpenseDetail(expense)"
-              />
-            </div>
-
-            <!-- Empty state: All expenses paid / up to date matching right card height -->
-            <div
-              v-else
-              class="flex-1 flex flex-col items-center justify-center min-h-50 py-10 px-6 bg-card border border-border rounded-2xl md:rounded-3xl shadow-card gap-4 text-center"
+        <!-- LOWER BLOCK: Próximos por pagar -->
+        <div class="flex flex-col space-y-3 pt-2">
+          <div class="flex items-center justify-between">
+            <h2 class="flex items-center gap-2 font-medium text-neutral-800 dark:text-neutral-200 text-sm">
+              <Clock class="size-4 text-neutral-600 dark:text-neutral-400" aria-hidden="true" />
+              <span>Próximos por pagar</span>
+            </h2>
+            <RouterLink
+              v-if="store.pendingExpenses.length > 0"
+              to="/pending"
+              class="text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100 text-xs transition-colors"
             >
-              <div class="flex justify-center items-center bg-emerald-50 dark:bg-emerald-950/40 rounded-full size-18 md:size-20 text-emerald-600 dark:text-emerald-400 shadow-xs">
-                <Smile class="size-10 md:size-11 stroke-[1.75]" />
-              </div>
-              <div class="space-y-1">
-                <p class="font-bold text-foreground text-base md:text-lg">¡Estás al día!</p>
-                <p class="text-muted-foreground text-xs md:text-sm">Todos tus gastos de este mes están pagados 🎉</p>
-              </div>
-            </div>
-
-            <p
-              v-if="store.pendingExpenses.length > 4"
-              class="py-2 text-neutral-400 text-xs text-center"
-            >
-              +{{ store.pendingExpenses.length - 4 }} gastos más en la sección Gastos
-            </p>
+              Ver pendientes ({{ store.pendingExpenses.length }}) →
+            </RouterLink>
           </div>
 
-          <!-- RIGHT LOWER (5 or 4 cols): Estado General de Pagos -->
-          <div class="lg:col-span-5 xl:col-span-4 flex flex-col">
-            <PaymentStatusOverviewCard
-              :paid-amount="store.summary.paidAmount"
-              :pending-amount="store.summary.pendingAmount"
-              :fixed-pending-amount="fixedPendingAmount"
-              :variable-pending-amount="variablePendingAmount"
-              :pending-count="store.summary.pendingCount"
-              class="h-full"
+          <!-- List of pending expenses -->
+          <div v-if="store.pendingExpenses.length > 0" class="space-y-2.5">
+            <UpcomingExpenseCard
+              v-for="expense in store.pendingExpenses.slice(0, 4)"
+              :key="expense.id"
+              :expense="expense"
+              @toggle="handleToggle"
+              @view="openExpenseDetail(expense)"
             />
           </div>
+
+          <!-- Empty state: All expenses paid -->
+          <div
+            v-else
+            class="flex flex-col items-center justify-center min-h-44 py-10 px-6 bg-card border border-border rounded-2xl md:rounded-3xl shadow-card gap-4 text-center"
+          >
+            <div class="flex justify-center items-center bg-emerald-50 dark:bg-emerald-950/40 rounded-full size-18 md:size-20 text-emerald-600 dark:text-emerald-400 shadow-xs">
+              <Smile class="size-10 md:size-11 stroke-[1.75]" aria-hidden="true" />
+            </div>
+            <div class="space-y-1">
+              <p class="font-bold text-foreground text-base md:text-lg">¡Estás al día!</p>
+              <p class="text-neutral-600 dark:text-neutral-400 text-xs md:text-sm">Todos tus gastos de este mes están pagados 🎉</p>
+            </div>
+          </div>
+
+          <p
+            v-if="store.pendingExpenses.length > 4"
+            class="py-2 text-neutral-600 dark:text-neutral-400 text-xs text-center"
+          >
+            +{{ store.pendingExpenses.length - 4 }} gastos más en la sección Gastos
+          </p>
         </div>
       </template>
     </div>
@@ -403,7 +531,7 @@ const showInitMonthAction = computed(
     />
 
     <!-- Delete Budget Confirmation Dialog -->
-    <AlertDialog :open="deleteDialogOpen">
+    <AlertDialog :open="deleteDialogOpen" @update:open="deleteDialogOpen = $event">
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>¿Quitar presupuesto?</AlertDialogTitle>
@@ -423,6 +551,24 @@ const showInitMonthAction = computed(
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
+
+    <!-- Manual Expense Form Sheet -->
+    <ManualExpenseFormSheet
+      :open="manualExpenseSheetOpen"
+      :saving="manualExpenseSaving"
+      :period-key="period"
+      :initial-data="scannedInitialData"
+      @close="manualExpenseSheetOpen = false; scannedInitialData = null"
+      @saved="handleManualExpenseSaved"
+    />
+
+    <!-- Receipt Scanner Dialog -->
+    <ReceiptScannerDialog
+      v-model:open="scannerDialogOpen"
+      :period-key="period"
+      @extracted="handleScannedExpense"
+      @fallback-manual="handleFallbackManual"
+    />
 
     <!-- Expense Detail Sheet -->
     <RecordDetailSheet

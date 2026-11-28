@@ -18,9 +18,9 @@ const icon = computed(() => getCategoryIcon(props.expense.category))
 </script>
 
 <template>
-  <div
-    class="flex items-center gap-3 bg-card hover:bg-accent/30 shadow-card px-3.5 py-3 border border-border/70 rounded-2xl cursor-pointer transition-colors"
-    role="button"
+  <button
+    type="button"
+    class="flex w-full items-center gap-3 bg-card hover:bg-accent/30 shadow-card px-3.5 py-3 border border-border/70 rounded-2xl text-left cursor-pointer transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
     :aria-label="`Ver detalle de ${expense.name}`"
     @click="emit('view')"
   >
@@ -31,16 +31,20 @@ const icon = computed(() => getCategoryIcon(props.expense.category))
     <div class="flex-1 min-w-0">
       <p
         class="font-medium text-sm truncate"
-        :class="expense.status === 'paid' ? 'line-through text-muted-foreground' : 'text-foreground'"
+        :class="
+          expense.status === 'paid'
+            ? 'line-through text-neutral-600 dark:text-neutral-400'
+            : 'text-foreground'
+        "
       >
         {{ expense.name }}
       </p>
       <div class="flex flex-wrap items-center gap-1.5 mt-0.5">
-        <p class="text-muted-foreground text-xs">{{ expense.category }}</p>
+        <p class="text-neutral-600 dark:text-neutral-400 text-xs">{{ expense.category }}</p>
         <Badge
           v-if="hasDescription(expense.description)"
           variant="secondary"
-          class="px-1.5 py-0 h-4 text-[10px]"
+          class="px-2 py-0.5 text-xs"
         >
           Nota
         </Badge>
@@ -53,11 +57,11 @@ const icon = computed(() => getCategoryIcon(props.expense.category))
       </span>
       <Badge
         variant="outline"
-        class="px-1.5 py-0 h-4 text-[10px]"
+        class="px-2 py-0.5 text-xs"
         :class="expense.status === 'paid' ? 'badge-paid' : 'badge-pending'"
       >
         {{ expense.status === 'paid' ? 'Pagado' : 'Pendiente' }}
       </Badge>
     </div>
-  </div>
+  </button>
 </template>

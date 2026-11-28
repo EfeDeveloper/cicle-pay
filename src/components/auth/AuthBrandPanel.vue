@@ -29,11 +29,8 @@ withDefaults(
 
   <div
     v-else
-    class="hidden lg:flex relative flex-col justify-between bg-primary p-10 xl:p-14 min-h-screen overflow-hidden text-primary-foreground"
+    class="hidden lg:flex relative flex-col justify-between bg-primary p-10 xl:p-14 min-h-dvh overflow-hidden text-primary-foreground"
   >
-    <div class="top-[-20%] left-[-10%] absolute bg-brand/40 blur-3xl rounded-full size-72 pointer-events-none" />
-    <div class="right-[-15%] bottom-[-10%] absolute bg-brand/25 blur-3xl rounded-full size-80 pointer-events-none" />
-
     <div class="z-10 relative flex items-center gap-2.5">
       <div class="flex justify-center items-center bg-brand rounded-xl size-10">
         <Repeat class="size-5 text-brand-foreground" />
@@ -46,11 +43,11 @@ withDefaults(
       <h1 class="font-bold text-4xl leading-tight tracking-tight">
         Tus pagos del mes, en un solo vistazo.
       </h1>
-      <p class="text-primary-foreground/70 text-sm leading-relaxed">
+      <p class="text-primary-foreground/75 text-sm leading-relaxed">
         {{ tagline }}
       </p>
     </div>
 
-    <p class="z-10 relative text-primary-foreground/50 text-xs">CyclePay v0.1.0</p>
+    <p class="z-10 relative text-primary-foreground/75 text-xs">Control mensual de gastos personales</p>
   </div>
 </template>

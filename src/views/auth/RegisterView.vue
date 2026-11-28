@@ -43,7 +43,7 @@ function validateEmail(): boolean {
     return false
   }
   if (!isEmailFormatValid(emailValue)) {
-    errors.email = 'Ingresa un correo valido.'
+    errors.email = 'Ingresa un correo válido.'
     return false
   }
   errors.email = ''
@@ -52,11 +52,11 @@ function validateEmail(): boolean {
 
 function validatePassword(): boolean {
   if (!form.password) {
-    errors.password = 'La contrasena es obligatoria.'
+    errors.password = 'La contraseña es obligatoria.'
     return false
   }
   if (form.password.length < 8) {
-    errors.password = 'La contrasena debe tener al menos 8 caracteres.'
+    errors.password = 'La contraseña debe tener al menos 8 caracteres.'
     return false
   }
   errors.password = ''
@@ -65,11 +65,11 @@ function validatePassword(): boolean {
 
 function validateConfirmPassword(): boolean {
   if (!form.confirmPassword) {
-    errors.confirmPassword = 'Confirma tu contrasena.'
+    errors.confirmPassword = 'Confirma tu contraseña.'
     return false
   }
   if (form.confirmPassword !== form.password) {
-    errors.confirmPassword = 'Las contrasenas no coinciden.'
+    errors.confirmPassword = 'Las contraseñas no coinciden.'
     return false
   }
   errors.confirmPassword = ''
@@ -78,7 +78,7 @@ function validateConfirmPassword(): boolean {
 
 function validateTerms(): boolean {
   if (!form.termsAccepted) {
-    errors.termsAccepted = 'Debes aceptar los terminos para continuar.'
+    errors.termsAccepted = 'Debes aceptar los términos para continuar.'
     return false
   }
   errors.termsAccepted = ''
@@ -113,7 +113,7 @@ async function submitRegister() {
   <Card>
     <CardHeader>
       <CardTitle>Crear cuenta</CardTitle>
-      <CardDescription>Registrate para guardar tus gastos de forma segura.</CardDescription>
+      <CardDescription>Regístrate para guardar tus gastos de forma segura.</CardDescription>
     </CardHeader>
 
     <CardContent class="space-y-4">
@@ -128,41 +128,44 @@ async function submitRegister() {
             placeholder="tu@correo.com"
             :disabled="authStore.isLoading"
             :aria-invalid="touched.email && !!errors.email"
+            :aria-describedby="touched.email && errors.email ? 'register-email-error' : undefined"
             @blur="touched.email = true; validateEmail()"
           />
-          <p v-if="touched.email && errors.email" class="text-destructive text-xs">{{ errors.email }}</p>
+          <p v-if="touched.email && errors.email" id="register-email-error" class="text-destructive text-xs">{{ errors.email }}</p>
         </div>
 
         <div class="space-y-1.5">
-          <Label for="register-password">Contrasena</Label>
+          <Label for="register-password">Contraseña</Label>
           <Input
             id="register-password"
             v-model="form.password"
             type="password"
             autocomplete="new-password"
-            placeholder="Minimo 8 caracteres"
+            placeholder="Mínimo 8 caracteres"
             :disabled="authStore.isLoading"
             :aria-invalid="touched.password && !!errors.password"
+            :aria-describedby="touched.password && errors.password ? 'register-password-error' : undefined"
             @blur="touched.password = true; validatePassword()"
           />
-          <p v-if="touched.password && errors.password" class="text-destructive text-xs">
+          <p v-if="touched.password && errors.password" id="register-password-error" class="text-destructive text-xs">
             {{ errors.password }}
           </p>
         </div>
 
         <div class="space-y-1.5">
-          <Label for="register-confirm-password">Confirmar contrasena</Label>
+          <Label for="register-confirm-password">Confirmar contraseña</Label>
           <Input
             id="register-confirm-password"
             v-model="form.confirmPassword"
             type="password"
             autocomplete="new-password"
-            placeholder="Repite tu contrasena"
+            placeholder="Repite tu contraseña"
             :disabled="authStore.isLoading"
             :aria-invalid="touched.confirmPassword && !!errors.confirmPassword"
+            :aria-describedby="touched.confirmPassword && errors.confirmPassword ? 'register-confirm-password-error' : undefined"
             @blur="touched.confirmPassword = true; validateConfirmPassword()"
           />
-          <p v-if="touched.confirmPassword && errors.confirmPassword" class="text-destructive text-xs">
+          <p v-if="touched.confirmPassword && errors.confirmPassword" id="register-confirm-password-error" class="text-destructive text-xs">
             {{ errors.confirmPassword }}
           </p>
         </div>
@@ -173,14 +176,16 @@ async function submitRegister() {
               id="register-terms"
               :model-value="form.termsAccepted"
               :disabled="authStore.isLoading"
+              :aria-invalid="touched.termsAccepted && !!errors.termsAccepted"
+              :aria-describedby="touched.termsAccepted && errors.termsAccepted ? 'register-terms-error' : undefined"
               @update:model-value="(value) => { form.termsAccepted = value === true; touched.termsAccepted = true; validateTerms() }"
             />
             <Label class="leading-5" for="register-terms">
-              Acepto los terminos basicos de uso: esta app no ofrece garantias, el acceso puede
+              Acepto los términos básicos de uso: esta app no ofrece garantías, el acceso puede
               restringirse en cualquier momento y cada usuario es responsable del uso de su cuenta.
             </Label>
           </div>
-          <p v-if="touched.termsAccepted && errors.termsAccepted" class="text-destructive text-xs">
+          <p v-if="touched.termsAccepted && errors.termsAccepted" id="register-terms-error" class="text-destructive text-xs">
             {{ errors.termsAccepted }}
           </p>
         </div>
@@ -193,9 +198,9 @@ async function submitRegister() {
       </form>
 
       <p class="text-muted-foreground text-sm text-center">
-        Ya tienes cuenta?
-        <RouterLink class="font-medium text-foreground hover:underline" to="/auth/login">
-          Inicia sesion
+        ¿Ya tienes cuenta?
+        <RouterLink class="inline-flex items-center min-h-11 font-medium text-foreground hover:underline" to="/auth/login">
+          Inicia sesión
         </RouterLink>
       </p>
     </CardContent>

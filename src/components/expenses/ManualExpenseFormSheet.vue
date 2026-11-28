@@ -199,17 +199,27 @@ function handleSave() {
                 id="manual-period"
                 v-model="form.periodKey"
                 type="month"
+                :aria-invalid="Boolean(errors.periodKey)"
+                :aria-describedby="errors.periodKey ? 'manual-period-error' : undefined"
                 :class="{ 'border-destructive': errors.periodKey }"
               />
-              <p v-if="errors.periodKey" class="text-destructive text-xs">{{ errors.periodKey }}</p>
+              <p v-if="errors.periodKey" id="manual-period-error" class="text-destructive text-xs">
+                {{ errors.periodKey }}
+              </p>
             </div>
 
             <div class="flex justify-between items-center bg-muted/40 px-3 py-2.5 border border-border/70 rounded-2xl">
               <div>
-                <p class="font-medium text-sm">Marcar como pagado</p>
-                <p class="text-muted-foreground text-xs">Úsalo si el gasto ya fue cubierto</p>
+                <Label for="manual-mark-paid" class="font-medium text-sm">Marcar como pagado</Label>
+                <p class="text-neutral-600 dark:text-neutral-400 text-xs">
+                  Úsalo si el gasto ya fue cubierto
+                </p>
               </div>
-              <Switch v-model="form.markAsPaid" />
+              <Switch
+                id="manual-mark-paid"
+                v-model="form.markAsPaid"
+                aria-label="Marcar como pagado"
+              />
             </div>
           </template>
         </ExpenseBaseFieldsSection>

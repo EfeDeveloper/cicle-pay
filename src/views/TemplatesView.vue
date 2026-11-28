@@ -15,6 +15,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Button } from '@/components/ui/button'
+import { Card, CardContent } from '@/components/ui/card'
 import DueDayCalendar from '@/components/lists/DueDayCalendar.vue'
 import ListSearchBar from '@/components/lists/ListSearchBar.vue'
 import RecordDetailSheet from '@/components/records/RecordDetailSheet.vue'
@@ -25,13 +26,23 @@ import {
   type DueDayFilter,
 } from '@/lib/dueDayCalendar'
 import { toTemplateDetail, type RecordDetail } from '@/lib/recordDetail'
-import { Plus } from '@lucide/vue'
+import { AlertCircle, Plus, RefreshCw } from '@lucide/vue'
 
 const store = useTemplateStore()
+const localLoadError = ref<string | null>(null)
+const loadError = computed(() => localLoadError.value || store.error)
 
-onMounted(async () => {
-  await store.fetchTemplates()
-})
+async function loadTemplates() {
+  localLoadError.value = null
+  try {
+    await store.fetchTemplates()
+  } catch {
+    localLoadError.value =
+      'No se pudieron cargar las plantillas. Verifica tu conexión e intenta nuevamente.'
+  }
+}
+
+onMounted(loadTemplates)
 
 // ─── Tabs ─────────────────────────────────────────────────────────────────
 const activeTab = ref<'all' | 'active' | 'inactive'>('all')
@@ -55,6 +66,7 @@ const inactiveCount = computed(() => store.templates.length - activeCount.value)
 
 // ─── Sheet (crear/editar) ─────────────────────────────────────────────────
 const sheetOpen = ref(false)
+const saving = ref(false)
 const selectedTemplate = ref<ExpenseTemplate | undefined>(undefined)
 const detailOpen = ref(false)
 const detailRecord = ref<RecordDetail | null>(null)
@@ -80,12 +92,20 @@ function closeSheet() {
 }
 
 async function handleSaved(data: Omit<ExpenseTemplate, 'id' | 'createdAt' | 'updatedAt'>) {
-  if (selectedTemplate.value) {
-    await store.editTemplate(selectedTemplate.value.id, data)
-  } else {
-    await store.addTemplate(data)
+  if (saving.value) return
+  saving.value = true
+  try {
+    if (selectedTemplate.value) {
+      await store.editTemplate(selectedTemplate.value.id, data)
+    } else {
+      await store.addTemplate(data)
+    }
+    closeSheet()
+  } catch {
+    // El store muestra el toast de error; el formulario permanece abierto
+  } finally {
+    saving.value = false
   }
-  closeSheet()
 }
 
 // ─── Delete dialog ────────────────────────────────────────────────────────
@@ -99,23 +119,32 @@ function confirmDelete(template: ExpenseTemplate) {
 
 async function executeDelete() {
   if (templateToDelete.value) {
-    await store.removeTemplate(templateToDelete.value.id)
-    templateToDelete.value = null
+    try {
+      await store.removeTemplate(templateToDelete.value.id)
+      templateToDelete.value = null
+      deleteDialogOpen.value = false
+    } catch {
+      // El store ya muestra el toast de error
+    }
+  } else {
+    deleteDialogOpen.value = false
   }
-  deleteDialogOpen.value = false
 }
 
 // ─── Toggle active ────────────────────────────────────────────────────────
 async function handleToggle(id: string, isActive: boolean) {
-  await store.toggleActive(id, isActive)
+  try {
+    await store.toggleActive(id, isActive)
+  } catch {
+    // El store ya muestra el toast de error
+  }
 }
 </script>
 
 <template>
   <div class="space-y-5 mx-auto p-4 md:p-8 max-w-5xl">
-    <div class="hidden sm:block">
-      <p class="font-medium text-muted-foreground text-xs uppercase tracking-wide">Recurrentes</p>
-      <h2 class="font-bold text-foreground text-2xl tracking-tight">Plantillas</h2>
+    <div>
+      <h1 class="font-bold text-foreground text-2xl tracking-tight">Plantillas</h1>
     </div>
     <div class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-3">
       <ListSearchBar
@@ -130,34 +159,66 @@ async function handleToggle(id: string, isActive: boolean) {
         mode="presence"
         :has-undated="hasUndated"
       />
-      <Button size="sm" @click="openCreate" class="gap-1.5 sm:shrink-0">
+      <Button size="sm" @click="openCreate" class="gap-1.5 min-h-11 sm:min-h-9 sm:shrink-0">
         <Plus class="w-4 h-4" />
         Nueva plantilla
       </Button>
     </div>
-    <p class="text-muted-foreground text-xs">
+    <p class="text-neutral-600 dark:text-neutral-400 text-xs">
       {{ activeCount }} activas ·
       {{ store.templates.length }} total
     </p>
 
+    <Card
+      v-if="loadError && !store.loading"
+      class="shadow-card mx-auto max-w-xl border border-border rounded-3xl"
+    >
+      <CardContent class="flex flex-col items-center gap-4 py-12">
+        <div
+          class="flex justify-center items-center bg-rose-50 dark:bg-rose-950/40 rounded-full size-14 text-rose-600 dark:text-rose-400"
+        >
+          <AlertCircle class="size-7" />
+        </div>
+        <div class="text-center">
+          <p class="font-semibold text-foreground text-base">Error al cargar las plantillas</p>
+          <p class="mx-auto mt-1 max-w-[36ch] text-neutral-600 dark:text-neutral-400 text-sm">
+            {{ loadError }}
+          </p>
+        </div>
+        <Button class="rounded-full px-5" @click="loadTemplates">
+          <RefreshCw class="size-4" />
+          Reintentar
+        </Button>
+      </CardContent>
+    </Card>
+
     <!-- Tabs -->
-    <Tabs v-model="activeTab" class="w-full">
+    <Tabs v-else v-model="activeTab" class="w-full">
       <TabsList class="w-full grid grid-cols-3">
         <TabsTrigger value="all">
           Todas
-          <span v-if="store.templates.length" class="ml-1.5 text-[10px] bg-muted rounded-full px-1.5 py-0.5">
+          <span
+            v-if="store.templates.length"
+            class="ml-1.5 text-xs text-neutral-700 dark:text-neutral-200 bg-muted rounded-full px-1.5 py-0.5"
+          >
             {{ store.templates.length }}
           </span>
         </TabsTrigger>
         <TabsTrigger value="active">
           Activas
-          <span v-if="activeCount" class="ml-1.5 text-[10px] bg-emerald-100 text-emerald-700 rounded-full px-1.5 py-0.5">
+          <span
+            v-if="activeCount"
+            class="ml-1.5 text-xs bg-emerald-100 text-emerald-800 rounded-full px-1.5 py-0.5"
+          >
             {{ activeCount }}
           </span>
         </TabsTrigger>
         <TabsTrigger value="inactive">
           Inactivas
-          <span v-if="inactiveCount" class="ml-1.5 text-[10px] bg-amber-100 text-amber-700 rounded-full px-1.5 py-0.5">
+          <span
+            v-if="inactiveCount"
+            class="ml-1.5 text-xs bg-amber-100 text-amber-800 rounded-full px-1.5 py-0.5"
+          >
             {{ inactiveCount }}
           </span>
         </TabsTrigger>
@@ -204,12 +265,13 @@ async function handleToggle(id: string, isActive: boolean) {
   <TemplateFormSheet
     :open="sheetOpen"
     :template="selectedTemplate"
+    :saving="saving"
     @close="closeSheet"
     @saved="handleSaved"
   />
 
   <!-- Delete confirmation dialog -->
-  <AlertDialog :open="deleteDialogOpen">
+  <AlertDialog :open="deleteDialogOpen" @update:open="deleteDialogOpen = $event">
     <AlertDialogContent>
       <AlertDialogHeader>
         <AlertDialogTitle>¿Eliminar plantilla?</AlertDialogTitle>
@@ -283,7 +345,7 @@ const TemplatesTabContent = defineComponent({
               ),
               h(
                 'p',
-                { class: 'text-xs text-muted-foreground mt-1' },
+                { class: 'text-xs text-neutral-600 dark:text-neutral-400 mt-1' },
                 props.searchActive
                   ? 'Prueba con otro día, nombre o categoría'
                   : 'Crea plantillas para generar gastos automáticamente cada mes',

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { watch, computed, ref } from 'vue'
+import { watch, computed, ref, onMounted } from 'vue'
 import { useExpenseStore } from '@/stores/expenseStore'
 import { useTemplateStore } from '@/stores/templateStore'
 import { usePeriod } from '@/composables/usePeriod'
@@ -28,12 +28,23 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { toast } from 'vue-sonner'
-import { CheckCircle2, PackageOpen, InboxIcon, Plus, RefreshCw, Search, ChevronDown, Sparkles } from '@lucide/vue'
+import {
+  AlertCircle,
+  CheckCircle2,
+  PackageOpen,
+  InboxIcon,
+  Plus,
+  RefreshCw,
+  Search,
+  ChevronDown,
+  Sparkles,
+} from '@lucide/vue'
 
 const store = useExpenseStore()
 const templateStore = useTemplateStore()
-const { currentPeriod, setPeriod, isCurrentPeriod, periodLabel } = usePeriod()
+const { currentPeriod, setPeriod, periodLabel } = usePeriod()
 const ready = ref(false)
+const loadError = ref<string | null>(null)
 const manualExpenseSheetOpen = ref(false)
 const manualExpenseSaving = ref(false)
 const scannerDialogOpen = ref(false)
@@ -65,20 +76,37 @@ function openExpenseDetail(expense: MonthlyExpense) {
   detailOpen.value = true
 }
 
+async function loadExpenses(period: string) {
+  loadError.value = null
+  try {
+    await store.fetchExpenses(period)
+  } catch {
+    loadError.value =
+      'No se pudieron cargar los gastos de este período. Verifica tu conexión e intenta nuevamente.'
+  } finally {
+    ready.value = true
+  }
+}
+
 watch(
   currentPeriod,
   async (period) => {
     dueDayFilter.value = null
-    await store.fetchExpenses(period)
-    ready.value = true
+    await loadExpenses(period)
   },
   { immediate: true },
 )
 
-templateStore.fetchTemplates().finally(() => undefined)
+onMounted(() => {
+  templateStore.fetchTemplates().catch(() => undefined)
+})
 
 async function handleToggle(id: string, status: 'pending' | 'paid') {
-  await store.toggleStatus(id, status)
+  try {
+    await store.toggleStatus(id, status)
+  } catch {
+    // El store revierte el cambio optimista y notifica el error
+  }
 }
 
 async function handleManualExpenseSaved(payload: CreateManualExpenseInput) {
@@ -88,6 +116,8 @@ async function handleManualExpenseSaved(payload: CreateManualExpenseInput) {
   try {
     await store.addManualExpense(payload)
     manualExpenseSheetOpen.value = false
+  } catch {
+    // El store muestra el toast de error; el formulario permanece abierto
   } finally {
     manualExpenseSaving.value = false
   }
@@ -102,11 +132,24 @@ async function handleInitMonth() {
   initMonthSubmitting.value = true
   try {
     if (templateStore.templates.length === 0) {
-      toast.warning('No tienes plantillas creadas. Ve a Plantillas para crear la base de tus gastos mensuales.')
+      toast.warning(
+        'No tienes plantillas creadas. Ve a Plantillas para crear la base de tus gastos mensuales.',
+      )
       return
     }
 
-    await store.generateForPeriod(currentPeriod.value)
+    const result = await store.generateForPeriod(currentPeriod.value)
+
+    if (result.created === 0 && result.skipped === 0) {
+      toast.info('No hay plantillas activas. Crea o activa una plantilla para iniciar el mes.')
+      return
+    }
+
+    if (result.created === 0 && result.skipped > 0) {
+      toast.warning('Este mes ya estaba iniciado.')
+    }
+  } catch {
+    // El store ya muestra el toast de error
   } finally {
     initMonthSubmitting.value = false
   }
@@ -117,7 +160,11 @@ const activeTab = ref<'all' | 'pending' | 'paid'>('all')
 const isSearchActive = computed(() => searchQuery.value.trim().length > 0)
 const isFilterActive = computed(() => isSearchActive.value || dueDayFilter.value !== null)
 const showInitMonthAction = computed(
-  () => ready.value && !store.hasMonthInitializedFromTemplates,
+  () =>
+    ready.value &&
+    !loadError.value &&
+    store.expenses.length > 0 &&
+    !store.hasMonthInitializedFromTemplates,
 )
 
 const queriedExpenses = computed(() =>
@@ -152,14 +199,13 @@ const allPaid = computed(
 
 <template>
   <div class="space-y-5 mx-auto p-4 md:p-8 max-w-5xl">
-    <div class="hidden sm:block">
-      <p class="font-medium text-muted-foreground text-xs uppercase tracking-wide">
-        {{ isCurrentPeriod ? 'Mes actual' : 'Período' }}
-      </p>
-      <h2 class="font-bold text-foreground text-2xl tracking-tight capitalize">
+    <div>
+      <h1 class="font-bold text-foreground text-2xl tracking-tight capitalize">
         Gastos
-        <span class="font-medium text-muted-foreground text-base"> · {{ periodLabel }}</span>
-      </h2>
+        <span class="font-medium text-neutral-600 dark:text-neutral-400 text-base">
+          · {{ periodLabel }}
+        </span>
+      </h1>
     </div>
     <div class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-3">
       <ListSearchBar
@@ -172,6 +218,7 @@ const allPaid = computed(
         v-model="dueDayFilter"
         :period-key="currentPeriod"
         :marks="dueDayMarks"
+        :items="queriedForMarks"
         mode="status"
         :has-undated="hasUndated"
         allow-period-change
@@ -180,8 +227,9 @@ const allPaid = computed(
       />
       <Button
         v-if="showInitMonthAction"
+        variant="outline"
         size="sm"
-        class="gap-1.5 sm:shrink-0"
+        class="gap-1.5 min-h-11 sm:min-h-9 sm:shrink-0"
         :disabled="store.loading || store.isGeneratingForPeriod || initMonthSubmitting"
         @click="handleInitMonth"
       >
@@ -192,7 +240,7 @@ const allPaid = computed(
         <DropdownMenuTrigger as-child>
           <Button
             size="sm"
-            class="gap-1.5 sm:shrink-0"
+            class="gap-1.5 min-h-11 sm:min-h-9 sm:shrink-0"
             :disabled="manualExpenseSaving"
           >
             <Plus class="w-4 h-4" />
@@ -202,7 +250,7 @@ const allPaid = computed(
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" class="w-56">
           <DropdownMenuItem class="cursor-pointer gap-2" @click="openManualExpenseSheet">
-            <Plus class="w-4 h-4 text-muted-foreground" />
+            <Plus class="w-4 h-4 text-neutral-600 dark:text-neutral-400" />
             <span>Ingreso manual</span>
           </DropdownMenuItem>
           <DropdownMenuItem class="cursor-pointer gap-2" @click="scannerDialogOpen = true">
@@ -213,13 +261,36 @@ const allPaid = computed(
       </DropdownMenu>
     </div>
 
-    <Tabs v-model="activeTab" class="w-full">
+    <Card
+      v-if="loadError && !store.loading"
+      class="shadow-card mx-auto max-w-xl border border-border rounded-3xl"
+    >
+      <CardContent class="flex flex-col items-center gap-4 py-12">
+        <div
+          class="flex justify-center items-center bg-rose-50 dark:bg-rose-950/40 rounded-full size-14 text-rose-600 dark:text-rose-400"
+        >
+          <AlertCircle class="size-7" />
+        </div>
+        <div class="text-center">
+          <p class="font-semibold text-foreground text-base">Error al cargar los gastos</p>
+          <p class="mx-auto mt-1 max-w-[36ch] text-neutral-600 dark:text-neutral-400 text-sm">
+            {{ loadError }}
+          </p>
+        </div>
+        <Button class="rounded-full px-5" @click="loadExpenses(currentPeriod)">
+          <RefreshCw class="size-4" />
+          Reintentar
+        </Button>
+      </CardContent>
+    </Card>
+
+    <Tabs v-else v-model="activeTab" class="w-full">
       <TabsList class="grid grid-cols-3 w-full">
         <TabsTrigger value="all">
           Todos
           <span
             v-if="store.expenses.length"
-            class="bg-muted ml-1.5 px-1.5 py-0.5 rounded-full text-[10px]"
+            class="bg-muted ml-1.5 px-1.5 py-0.5 rounded-full text-xs text-neutral-700 dark:text-neutral-200"
           >
             {{ store.expenses.length }}
           </span>
@@ -228,7 +299,7 @@ const allPaid = computed(
           Pendientes
           <span
             v-if="store.pendingExpenses.length"
-            class="bg-amber-100 ml-1.5 px-1.5 py-0.5 rounded-full text-[10px] text-amber-700"
+            class="bg-amber-100 ml-1.5 px-1.5 py-0.5 rounded-full text-xs text-amber-800"
           >
             {{ store.pendingExpenses.length }}
           </span>
@@ -237,7 +308,7 @@ const allPaid = computed(
           Pagados
           <span
             v-if="store.paidExpenses.length"
-            class="bg-emerald-100 ml-1.5 px-1.5 py-0.5 rounded-full text-[10px] text-emerald-700"
+            class="bg-emerald-100 ml-1.5 px-1.5 py-0.5 rounded-full text-xs text-emerald-800"
           >
             {{ store.paidExpenses.length }}
           </span>
@@ -257,10 +328,10 @@ const allPaid = computed(
           class="bg-emerald-50/60 mb-3 border-emerald-200"
         >
           <CardContent class="flex items-center gap-3 py-4">
-            <CheckCircle2 class="w-6 h-6 text-emerald-500 shrink-0" />
+            <CheckCircle2 class="w-6 h-6 text-emerald-700 shrink-0" />
             <div>
-              <p class="font-semibold text-emerald-700 text-sm">¡Todos los gastos pagados! 🎉</p>
-              <p class="text-emerald-600 text-xs">No tienes gastos pendientes este mes.</p>
+              <p class="font-semibold text-emerald-800 text-sm">¡Todos los gastos pagados!</p>
+              <p class="text-emerald-700 text-xs">No tienes gastos pendientes este mes.</p>
             </div>
           </CardContent>
         </Card>
@@ -285,7 +356,7 @@ const allPaid = computed(
               <p class="font-medium text-foreground text-sm">
                 {{ isFilterActive ? 'Sin coincidencias' : 'No hay gastos este mes' }}
               </p>
-              <p class="mx-auto mt-1 max-w-[32ch] text-muted-foreground text-xs">
+              <p class="mx-auto mt-1 max-w-[32ch] text-neutral-600 dark:text-neutral-400 text-xs">
                 {{
                   isFilterActive
                     ? 'Prueba con otro día, nombre o categoría'
@@ -313,13 +384,13 @@ const allPaid = computed(
             v-if="visiblePending.length === 0"
             class="flex flex-col justify-center items-center gap-4 sm:col-span-2 py-16"
           >
-            <Search v-if="isFilterActive" class="w-10 h-10 text-muted-foreground" />
-            <CheckCircle2 v-else class="w-10 h-10 text-emerald-500" />
+            <Search v-if="isFilterActive" class="w-10 h-10 text-neutral-600 dark:text-neutral-400" />
+            <CheckCircle2 v-else class="w-10 h-10 text-emerald-700" />
             <div class="text-center">
               <p class="font-medium text-foreground text-sm">
                 {{ isFilterActive ? 'Sin coincidencias' : '¡Sin pendientes!' }}
               </p>
-              <p class="mt-1 text-muted-foreground text-xs">
+              <p class="mt-1 text-neutral-600 dark:text-neutral-400 text-xs">
                 {{ isFilterActive ? 'Prueba con otro día, nombre o categoría' : 'Todos los gastos están pagados' }}
               </p>
             </div>
@@ -343,13 +414,13 @@ const allPaid = computed(
             v-if="visiblePaid.length === 0"
             class="flex flex-col justify-center items-center gap-4 sm:col-span-2 py-16"
           >
-            <Search v-if="isFilterActive" class="w-10 h-10 text-muted-foreground" />
-            <PackageOpen v-else class="w-10 h-10 text-muted-foreground" />
+            <Search v-if="isFilterActive" class="w-10 h-10 text-neutral-600 dark:text-neutral-400" />
+            <PackageOpen v-else class="w-10 h-10 text-neutral-600 dark:text-neutral-400" />
             <div class="text-center">
               <p class="font-medium text-foreground text-sm">
                 {{ isFilterActive ? 'Sin coincidencias' : 'No hay gastos pagados aún' }}
               </p>
-              <p v-if="isFilterActive" class="mt-1 text-muted-foreground text-xs">
+              <p v-if="isFilterActive" class="mt-1 text-neutral-600 dark:text-neutral-400 text-xs">
                 Prueba con otro día, nombre o categoría
               </p>
             </div>
