@@ -17,11 +17,13 @@ const props = withDefaults(
     marks: DueDayMark[]
     mode: 'status' | 'presence'
     hasUndated: boolean
+    items?: Array<{ dueDay?: number | null; status?: 'pending' | 'paid' }>
     periodKey?: string
     allowPeriodChange?: boolean
     disabled?: boolean
   }>(),
   {
+    items: undefined,
     allowPeriodChange: false,
     disabled: false,
   },
@@ -33,10 +35,32 @@ const emit = defineEmits<{
 
 const modelValue = defineModel<DueDayFilter>({ required: true })
 const open = ref(false)
+const popoverContentRef = ref<HTMLElement | null>(null)
 
 const markByDay = computed(() => {
   const map = new Map<number, DueDayMark>()
   for (const mark of props.marks) map.set(mark.dueDay, mark)
+  return map
+})
+
+const countsByDay = computed(() => {
+  const map = new Map<number, { pending: number; paid: number; total: number }>()
+  if (!props.items) return map
+  for (const item of props.items) {
+    if (
+      typeof item.dueDay !== 'number' ||
+      !Number.isInteger(item.dueDay) ||
+      item.dueDay < 1 ||
+      item.dueDay > 31
+    ) {
+      continue
+    }
+    const entry = map.get(item.dueDay) ?? { pending: 0, paid: 0, total: 0 }
+    entry.total += 1
+    if (item.status === 'paid') entry.paid += 1
+    else if (item.status === 'pending') entry.pending += 1
+    map.set(item.dueDay, entry)
+  }
   return map
 })
 
@@ -80,6 +104,67 @@ watch(placeholder, (date) => {
   }
   if (key !== props.periodKey) emit('update:periodKey', key)
 })
+
+function ariaLabelSuffix(day: number): string {
+  const mark = markByDay.value.get(day)
+  if (!mark) return ''
+
+  if (props.mode === 'presence') {
+    return `, ${mark.count} ${mark.count === 1 ? 'plantilla' : 'plantillas'}`
+  }
+
+  const counts = countsByDay.value.get(day)
+  if (counts) {
+    const parts: string[] = []
+    if (counts.pending > 0) {
+      parts.push(`${counts.pending} ${counts.pending === 1 ? 'pendiente' : 'pendientes'}`)
+    }
+    if (counts.paid > 0) {
+      parts.push(`${counts.paid} ${counts.paid === 1 ? 'pagado' : 'pagados'}`)
+    }
+    if (parts.length > 0) return `, ${parts.join(', ')}`
+  }
+
+  if (mark.kind === 'pending') {
+    return `, ${mark.count} ${mark.count === 1 ? 'pendiente' : 'pendientes'}`
+  }
+  if (mark.kind === 'paid') {
+    return `, ${mark.count} ${mark.count === 1 ? 'pagado' : 'pagados'}`
+  }
+  return `, ${mark.count} gastos (pendientes y pagados)`
+}
+
+function syncDayAriaLabels() {
+  if (!open.value || !popoverContentRef.value) return
+  const activePeriod = toPeriodKey(placeholder.value)
+  const buttons = popoverContentRef.value.querySelectorAll<HTMLElement>(
+    '[data-slot="calendar-cell-trigger"][data-value]',
+  )
+  for (const el of buttons) {
+    const value = el.getAttribute('data-value')
+    if (!value) continue
+    if (el.dataset.baseValue !== value || !el.dataset.baseAriaLabel) {
+      el.dataset.baseValue = value
+      el.dataset.baseAriaLabel = el.getAttribute('aria-label') || ''
+    }
+    const baseLabel = el.dataset.baseAriaLabel
+    if (!baseLabel) continue
+
+    const [yearStr, monthStr, dayStr] = value.split('-')
+    if (`${yearStr}-${monthStr}` !== activePeriod) {
+      el.setAttribute('aria-label', baseLabel)
+      continue
+    }
+    const suffix = ariaLabelSuffix(Number(dayStr))
+    el.setAttribute('aria-label', `${baseLabel}${suffix}`)
+  }
+}
+
+watch(
+  [open, placeholder, () => props.marks, () => props.items, () => props.mode],
+  syncDayAriaLabels,
+  { flush: 'post', immediate: true },
+)
 
 const maxValue = computed(() => {
   if (!props.allowPeriodChange) return undefined
@@ -154,33 +239,48 @@ function kindDots(kind: DayMarkKind): Array<'pending' | 'paid' | 'present'> {
       </Button>
     </PopoverTrigger>
     <PopoverContent class="w-auto p-0" align="start">
-      <Calendar
-        locale="es-MX"
-        layout="month-and-year"
-        v-model:placeholder="placeholderBind"
-        :is-date-disabled="isDateDisabled"
-        :max-value="maxValue"
-        @update:model-value="onSelect"
-      >
-        <template #day-addon="{ date }">
-          <span
-            v-if="markFor(date)"
-            class="absolute inset-x-0 bottom-0.5 flex justify-center gap-0.5 pointer-events-none"
-            aria-hidden="true"
-          >
+      <div ref="popoverContentRef">
+        <Calendar
+          locale="es-MX"
+          layout="month-and-year"
+          v-model:placeholder="placeholderBind"
+          :is-date-disabled="isDateDisabled"
+          :max-value="maxValue"
+          @update:model-value="onSelect"
+        >
+          <template #day-addon="{ date }">
             <span
-              v-for="dot in kindDots(markFor(date)!.kind)"
-              :key="dot"
-              class="size-1.5 rounded-full"
-              :class="{
-                'bg-amber-500': dot === 'pending',
-                'bg-emerald-500': dot === 'paid',
-                'bg-brand': dot === 'present',
-              }"
-            />
-          </span>
-        </template>
-      </Calendar>
+              v-if="markFor(date)"
+              class="absolute inset-x-0 bottom-0.5 flex justify-center gap-0.5 pointer-events-none"
+              aria-hidden="true"
+            >
+              <span
+                v-for="dot in kindDots(markFor(date)!.kind)"
+                :key="dot"
+                class="size-1.5 rounded-full"
+                :class="{
+                  'bg-amber-500': dot === 'pending',
+                  'bg-emerald-500': dot === 'paid',
+                  'bg-brand': dot === 'present',
+                }"
+              />
+            </span>
+          </template>
+        </Calendar>
+      </div>
+      <div
+        v-if="mode === 'status'"
+        class="flex items-center gap-3 border-t border-border/70 px-3 py-2 text-xs text-neutral-600 dark:text-neutral-400"
+      >
+        <span class="inline-flex items-center gap-1.5">
+          <span class="size-2 rounded-full bg-amber-500" aria-hidden="true" />
+          Pendiente
+        </span>
+        <span class="inline-flex items-center gap-1.5">
+          <span class="size-2 rounded-full bg-emerald-500" aria-hidden="true" />
+          Pagado
+        </span>
+      </div>
       <div class="flex flex-wrap gap-2 border-t border-border/70 px-3 py-2">
         <Button type="button" size="sm" variant="outline" class="min-h-11" @click="selectAll">
           Todos

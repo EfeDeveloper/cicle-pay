@@ -34,13 +34,13 @@ const progressPercent = computed(() => {
       <div class="flex items-center gap-2.5 min-w-0">
         <!-- Dark circular badge with orange icon outline -->
         <div class="flex justify-center items-center bg-neutral-800 rounded-full size-8.5 shrink-0 text-brand">
-          <component :is="icon" class="size-4.5 stroke-[1.75]" />
+          <component :is="icon" class="size-4.5 stroke-[1.75]" aria-hidden="true" />
         </div>
         <div class="min-w-0">
           <p class="font-medium text-sm text-neutral-100 truncate">
             {{ category }}
           </p>
-          <p class="text-neutral-400 text-xs truncate">
+          <p class="text-white/75 text-xs truncate">
             {{ count }} {{ count === 1 ? 'gasto' : 'gastos' }}
             <span v-if="allocated && allocated > 0"> · cupo {{ formatCurrency(allocated) }}</span>
           </p>
@@ -61,7 +61,7 @@ const progressPercent = computed(() => {
           :style="{ width: `${progressPercent}%` }"
         />
       </div>
-      <p v-if="isOverspent" class="text-rose-400 font-medium text-[10px]">
+      <p v-if="isOverspent" class="text-rose-400 font-medium text-xs">
         Te pasaste {{ formatCurrency(overspentAmount) }}
       </p>
     </div>

@@ -24,7 +24,7 @@ function validateEmail(): boolean {
     return false
   }
   if (!isEmailFormatValid(emailValue)) {
-    emailError.value = 'Ingresa un correo valido.'
+    emailError.value = 'Ingresa un correo válido.'
     return false
   }
   emailError.value = ''
@@ -52,7 +52,7 @@ async function submitResetPassword() {
 <template>
   <Card>
     <CardHeader>
-      <CardTitle>Restablecer contrasena</CardTitle>
+      <CardTitle>Restablecer contraseña</CardTitle>
       <CardDescription>
         Te enviaremos un enlace para recuperar tu acceso por correo.
       </CardDescription>
@@ -70,26 +70,27 @@ async function submitResetPassword() {
             placeholder="tu@correo.com"
             :disabled="authStore.isLoading"
             :aria-invalid="touched && !!emailError"
+            :aria-describedby="touched && emailError ? 'reset-email-error' : undefined"
             @blur="touched = true; validateEmail()"
           />
-          <p v-if="touched && emailError" class="text-destructive text-xs">{{ emailError }}</p>
+          <p v-if="touched && emailError" id="reset-email-error" class="text-destructive text-xs">{{ emailError }}</p>
         </div>
 
         <p v-if="authStore.error" class="text-destructive text-xs" aria-live="polite">{{ authStore.error }}</p>
 
-        <p v-if="resetDone" class="text-emerald-700 text-xs" aria-live="polite">
-          Te enviamos un correo con el enlace de recuperacion. Revisa tu bandeja principal y spam.
-          Si tu cuenta fue creada con Google, inicia sesion desde el boton de Google en login.
+        <p v-if="resetDone" class="text-emerald-800 text-xs" aria-live="polite">
+          Te enviamos un correo con el enlace de recuperación. Revisa tu bandeja principal y spam.
+          Si tu cuenta fue creada con Google, inicia sesión desde el botón de Google.
         </p>
 
         <Button class="w-full" type="submit" :disabled="authStore.isLoading">
-          {{ authStore.isLoading ? 'Enviando...' : 'Enviar correo de recuperacion' }}
+          {{ authStore.isLoading ? 'Enviando...' : 'Enviar correo de recuperación' }}
         </Button>
       </form>
 
       <p class="text-muted-foreground text-sm text-center">
-        <RouterLink class="font-medium text-foreground hover:underline" to="/auth/login">
-          Volver a iniciar sesion
+        <RouterLink class="inline-flex items-center min-h-11 font-medium text-foreground hover:underline" to="/auth/login">
+          Volver a iniciar sesión
         </RouterLink>
       </p>
     </CardContent>

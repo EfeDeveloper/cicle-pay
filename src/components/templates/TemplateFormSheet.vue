@@ -12,12 +12,20 @@ import {
   SheetClose,
 } from '@/components/ui/sheet'
 import { Button } from '@/components/ui/button'
+import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 
-const props = defineProps<{
-  open: boolean
-  template?: ExpenseTemplate
-}>()
+const props = withDefaults(
+  defineProps<{
+    open: boolean
+    template?: ExpenseTemplate
+    saving?: boolean
+  }>(),
+  {
+    template: undefined,
+    saving: false,
+  },
+)
 
 const emit = defineEmits<{
   close: []
@@ -41,34 +49,55 @@ const errors = ref({
   dueDay: '',
   category: '',
 })
+const submitLocked = ref(false)
 
 const isEditing = computed(() => !!props.template)
+
+function populateFromTemplate(t?: ExpenseTemplate) {
+  if (t) {
+    form.value = {
+      name: t.name,
+      description: t.description ?? '',
+      amount: t.amount,
+      dueDay: t.dueDay ? String(t.dueDay) : 'none',
+      category: t.category,
+      isActive: t.isActive,
+    }
+    errors.value = { name: '', description: '', amount: '', dueDay: '', category: '' }
+  } else {
+    resetForm()
+  }
+}
 
 // Populate form when editing
 watch(
   () => props.template,
   (t) => {
-    if (t) {
-      form.value = {
-        name: t.name,
-        description: t.description ?? '',
-        amount: t.amount,
-        dueDay: t.dueDay ? String(t.dueDay) : 'none',
-        category: t.category,
-        isActive: t.isActive,
-      }
-    } else {
-      resetForm()
-    }
+    populateFromTemplate(t)
   },
   { immediate: true },
 )
 
-// Reset when closing
+// Reset lock when opening and reset form when closing
 watch(
   () => props.open,
   (open) => {
-    if (!open) resetForm()
+    if (open) {
+      submitLocked.value = false
+      populateFromTemplate(props.template)
+    } else {
+      submitLocked.value = false
+      resetForm()
+    }
+  },
+)
+
+watch(
+  () => props.saving,
+  (saving) => {
+    if (!saving) {
+      submitLocked.value = false
+    }
   },
 )
 
@@ -123,7 +152,10 @@ function validate(): boolean {
 }
 
 function handleSave() {
+  if (props.saving || submitLocked.value) return
   if (!validate()) return
+
+  submitLocked.value = true
 
   const description = form.value.description.trim()
   const dueDay = form.value.dueDay === 'none' ? null : Number(form.value.dueDay)
@@ -140,7 +172,7 @@ function handleSave() {
 </script>
 
 <template>
-  <Sheet :open="open" @update:open="(v) => !v && emit('close')">
+  <Sheet :open="open" @update:open="(v) => !v && !props.saving && emit('close')">
     <SheetContent side="right" class="flex flex-col w-full sm:max-w-md h-full min-h-0 overflow-hidden">
       <SheetHeader>
         <SheetTitle>{{ isEditing ? 'Editar plantilla' : 'Nueva plantilla' }}</SheetTitle>
@@ -166,10 +198,16 @@ function handleSave() {
           <template #config-extra>
             <div class="flex justify-between items-center bg-muted/40 px-3 py-2.5 border border-border/70 rounded-2xl">
               <div>
-                <p class="font-medium text-sm">Plantilla activa</p>
-                <p class="text-muted-foreground text-xs">Disponible para generar gastos al iniciar mes</p>
+                <Label for="template-is-active" class="font-medium text-sm">Plantilla activa</Label>
+                <p class="text-neutral-600 dark:text-neutral-400 text-xs">
+                  Disponible para generar gastos al iniciar mes
+                </p>
               </div>
-              <Switch v-model="form.isActive" />
+              <Switch
+                id="template-is-active"
+                v-model="form.isActive"
+                aria-label="Plantilla activa"
+              />
             </div>
           </template>
         </ExpenseBaseFieldsSection>
@@ -177,10 +215,18 @@ function handleSave() {
 
       <SheetFooter class="pb-[max(1rem,env(safe-area-inset-bottom))] flex flex-row gap-2 shrink-0">
         <SheetClose as-child>
-          <Button variant="outline" class="flex-1" @click="emit('close')">Cancelar</Button>
+          <Button variant="outline" class="flex-1" :disabled="props.saving" @click="emit('close')">
+            Cancelar
+          </Button>
         </SheetClose>
-        <Button class="flex-1" @click="handleSave">
-          {{ isEditing ? 'Guardar cambios' : 'Crear plantilla' }}
+        <Button class="flex-1" :disabled="props.saving || submitLocked" @click="handleSave">
+          {{
+            props.saving
+              ? 'Guardando...'
+              : isEditing
+                ? 'Guardar cambios'
+                : 'Crear plantilla'
+          }}
         </Button>
       </SheetFooter>
     </SheetContent>

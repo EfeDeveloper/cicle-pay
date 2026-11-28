@@ -37,49 +37,67 @@ function handleToggle(val: boolean) {
 
 <template>
   <Card
-    class="shadow-card transition-opacity cursor-pointer"
-    :class="{ 'opacity-60': !template.isActive }"
-    role="button"
-    :aria-label="`Ver detalle de ${template.name}`"
-    @click="emit('view')"
+    class="shadow-card rounded-2xl transition-colors"
+    :class="!template.isActive ? 'bg-muted/40 border-border/60' : ''"
   >
-    <CardContent class="space-y-4">
+    <CardContent>
       <div class="flex justify-between items-start gap-2">
-        <div class="flex items-center gap-3 min-w-0">
-          <div class="flex justify-center items-center bg-brand-soft rounded-xl size-10 shrink-0">
-            <component :is="icon" class="size-4 text-brand" />
-          </div>
-          <div class="min-w-0">
-            <p class="font-semibold text-sm truncate">{{ template.name }}</p>
-            <div class="flex flex-wrap items-center gap-1.5 mt-1">
-              <Badge
-                variant="outline"
-                class="px-1.5 py-0 h-4 text-[10px]"
-                :class="template.isActive ? '' : 'badge-inactive'"
-              >
-                {{ template.category }}
-              </Badge>
-              <Badge
-                v-if="hasDescription(template.description)"
-                variant="secondary"
-                class="px-1.5 py-0 h-4 text-[10px]"
-              >
-                Nota
-              </Badge>
+        <button
+          type="button"
+          class="flex-1 min-w-0 text-left rounded-xl p-1 -m-1 space-y-4 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 cursor-pointer"
+          :aria-label="`Ver detalle de ${template.name}`"
+          @click="emit('view')"
+        >
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="flex justify-center items-center bg-brand-soft rounded-xl size-10 shrink-0">
+              <component :is="icon" class="size-4 text-brand" />
+            </div>
+            <div class="min-w-0">
+              <p class="font-semibold text-sm truncate">{{ template.name }}</p>
+              <div class="flex flex-wrap items-center gap-1.5 mt-1">
+                <Badge
+                  variant="outline"
+                  class="px-2 py-0.5 text-xs"
+                  :class="template.isActive ? '' : 'badge-inactive text-neutral-600 dark:text-neutral-300'"
+                >
+                  {{ template.category }}
+                </Badge>
+                <Badge
+                  v-if="hasDescription(template.description)"
+                  variant="secondary"
+                  class="px-2 py-0.5 text-xs"
+                >
+                  Nota
+                </Badge>
+              </div>
             </div>
           </div>
-        </div>
 
-        <div class="flex items-center gap-1.5 shrink-0" @click.stop>
+          <div>
+            <p class="font-bold tabular-nums text-2xl tracking-tight">
+              {{ formatCurrency(template.amount) }}
+            </p>
+            <p class="mt-1 text-neutral-600 dark:text-neutral-400 text-xs">
+              {{ template.isActive ? 'Activa — se genera mensualmente' : 'Inactiva' }}
+            </p>
+          </div>
+        </button>
+
+        <div class="flex items-center gap-1.5 shrink-0">
           <Switch
             :model-value="template.isActive"
+            :aria-label="`Activar o desactivar ${template.name}`"
             @update:model-value="handleToggle"
-            :aria-label="`Toggle ${template.name}`"
           />
           <DropdownMenu>
             <DropdownMenuTrigger as-child>
-              <Button variant="ghost" size="icon" class="w-11 h-11">
-                <MoreVertical class="w-3.5 h-3.5" />
+              <Button
+                variant="ghost"
+                size="icon"
+                class="min-h-11 min-w-11"
+                aria-label="Opciones de plantilla"
+              >
+                <MoreVertical class="size-4" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" class="w-40">
@@ -99,13 +117,6 @@ function handleToggle(val: boolean) {
           </DropdownMenu>
         </div>
       </div>
-
-      <p class="font-bold tabular-nums text-2xl tracking-tight">
-        {{ formatCurrency(template.amount) }}
-      </p>
-      <p class="text-muted-foreground text-xs">
-        {{ template.isActive ? 'Activa — se genera mensualmente' : 'Inactiva' }}
-      </p>
     </CardContent>
   </Card>
 </template>

@@ -77,12 +77,16 @@ const paidAtLabel = computed(() => {
               <p class="font-bold tabular-nums text-2xl tracking-tight">
                 {{ formatCurrency(record.amount) }}
               </p>
-              <p class="mt-1 text-muted-foreground text-xs">{{ record.category }}</p>
+              <p class="mt-1 text-neutral-600 dark:text-neutral-400 text-xs">{{ record.category }}</p>
             </div>
           </div>
 
           <div class="flex flex-wrap gap-1.5">
-            <Badge v-if="record.kind === 'template'" variant="outline">
+            <Badge
+              v-if="record.kind === 'template'"
+              variant="outline"
+              :class="record.isActive ? '' : 'badge-inactive text-neutral-600 dark:text-neutral-300'"
+            >
               {{ record.isActive ? 'Activa' : 'Inactiva' }}
             </Badge>
             <Badge
@@ -98,30 +102,30 @@ const paidAtLabel = computed(() => {
 
         <div class="space-y-3 bg-card shadow-card p-5 border border-border/70 rounded-2xl text-sm">
           <p v-if="record.dueDay" class="flex justify-between gap-3">
-            <span class="text-muted-foreground">Día de pago</span>
+            <span class="text-neutral-600 dark:text-neutral-400">Día de pago</span>
             <span class="font-medium">Día {{ record.dueDay }}</span>
           </p>
           <p v-else class="flex justify-between gap-3">
-            <span class="text-muted-foreground">Día de pago</span>
+            <span class="text-neutral-600 dark:text-neutral-400">Día de pago</span>
             <span class="font-medium">Sin día fijo</span>
           </p>
           <p v-if="record.periodKey" class="flex justify-between gap-3">
-            <span class="text-muted-foreground">Período</span>
+            <span class="text-neutral-600 dark:text-neutral-400">Período</span>
             <span class="font-medium capitalize">{{ formatPeriodLabel(record.periodKey) }}</span>
           </p>
           <p v-if="paidAtLabel" class="flex justify-between gap-3">
-            <span class="text-muted-foreground">Pagado el</span>
+            <span class="text-neutral-600 dark:text-neutral-400">Pagado el</span>
             <span class="font-medium">{{ paidAtLabel }}</span>
           </p>
         </div>
 
         <div v-if="hasDescription(record.description)" class="space-y-2 bg-card shadow-card p-5 border border-border/70 rounded-2xl">
           <p class="font-medium text-sm">Nota</p>
-          <p class="text-muted-foreground text-sm whitespace-pre-wrap wrap-break-word">
+          <p class="text-neutral-600 dark:text-neutral-400 text-sm whitespace-pre-wrap wrap-break-word">
             {{ record.description }}
           </p>
         </div>
-        <p v-else class="text-muted-foreground text-sm px-1">
+        <p v-else class="text-neutral-600 dark:text-neutral-400 text-sm px-1">
           Esta ficha no tiene nota.
         </p>
       </div>

@@ -46,7 +46,7 @@ function validateEmail(): boolean {
     return false
   }
   if (!isEmailFormatValid(emailValue)) {
-    errors.email = 'Ingresa un correo valido.'
+    errors.email = 'Ingresa un correo válido.'
     return false
   }
   errors.email = ''
@@ -55,7 +55,7 @@ function validateEmail(): boolean {
 
 function validatePassword(): boolean {
   if (!form.password) {
-    errors.password = 'La contrasena es obligatoria.'
+    errors.password = 'La contraseña es obligatoria.'
     return false
   }
   errors.password = ''
@@ -100,7 +100,7 @@ async function submitGoogleLogin() {
 <template>
   <Card>
     <CardHeader>
-      <CardTitle>Iniciar sesion</CardTitle>
+      <CardTitle>Iniciar sesión</CardTitle>
       <CardDescription>Entra con tu cuenta para acceder a tu dashboard.</CardDescription>
     </CardHeader>
 
@@ -116,13 +116,14 @@ async function submitGoogleLogin() {
             placeholder="tu@correo.com"
             :disabled="authStore.isLoading"
             :aria-invalid="touched.email && !!errors.email"
+            :aria-describedby="touched.email && errors.email ? 'login-email-error' : undefined"
             @blur="touched.email = true; validateEmail()"
           />
-          <p v-if="touched.email && errors.email" class="text-destructive text-xs">{{ errors.email }}</p>
+          <p v-if="touched.email && errors.email" id="login-email-error" class="text-destructive text-xs">{{ errors.email }}</p>
         </div>
 
         <div class="space-y-1.5">
-          <Label for="login-password">Contrasena</Label>
+          <Label for="login-password">Contraseña</Label>
           <Input
             id="login-password"
             v-model="form.password"
@@ -131,9 +132,10 @@ async function submitGoogleLogin() {
             placeholder="********"
             :disabled="authStore.isLoading"
             :aria-invalid="touched.password && !!errors.password"
+            :aria-describedby="touched.password && errors.password ? 'login-password-error' : undefined"
             @blur="touched.password = true; validatePassword()"
           />
-          <p v-if="touched.password && errors.password" class="text-destructive text-xs">
+          <p v-if="touched.password && errors.password" id="login-password-error" class="text-destructive text-xs">
             {{ errors.password }}
           </p>
         </div>
@@ -163,8 +165,8 @@ async function submitGoogleLogin() {
       </Button>
 
       <div class="flex justify-between items-center text-muted-foreground text-sm">
-        <RouterLink class="hover:underline" to="/auth/forgot-password">Olvide mi contrasena</RouterLink>
-        <RouterLink class="hover:underline" to="/auth/register">Crear cuenta</RouterLink>
+        <RouterLink class="inline-flex items-center min-h-11 hover:underline" to="/auth/forgot-password">Olvidé mi contraseña</RouterLink>
+        <RouterLink class="inline-flex items-center min-h-11 hover:underline" to="/auth/register">Crear cuenta</RouterLink>
       </div>
     </CardContent>
   </Card>

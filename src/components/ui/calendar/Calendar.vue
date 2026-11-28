@@ -50,6 +50,7 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits)
           {{ formatter.custom(toDate(date), { month: 'short' }) }}
         </div>
         <NativeSelect
+          aria-label="Mes"
           class="text-xs h-8 pr-6 pl-2 text-transparent relative"
           :model-value="date.month"
           @change="(e: Event) => {
@@ -73,6 +74,7 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits)
           {{ formatter.custom(toDate(date), { year: 'numeric' }) }}
         </div>
         <NativeSelect
+          aria-label="Año"
           class="text-xs h-8 pr-6 pl-2 text-transparent relative"
           :model-value="date.year"
           @change="(e: Event) => {
@@ -96,7 +98,7 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits)
     data-slot="calendar"
     :class="cn('p-3', props.class)"
   >
-    <CalendarHeader class="pt-0">
+    <CalendarHeader class="pt-0 px-10 min-h-9">
       <nav class="flex items-center gap-1 absolute top-0 inset-x-0 justify-between">
         <CalendarPrevButton>
           <slot name="calendar-prev-icon" />

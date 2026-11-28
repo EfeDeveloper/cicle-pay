@@ -54,9 +54,9 @@ async function handleLogout() {
 
 <template>
   <header class="bg-background/90 border-border/70 border-b backdrop-blur-md shrink-0">
-    <!-- Desktop -->
+    <!-- Desktop y tablet -->
     <div class="hidden md:flex items-center gap-3 px-4 lg:px-6 h-16">
-      <RouterLink to="/" class="flex items-center gap-2 shrink-0">
+      <RouterLink to="/" class="flex items-center gap-2 min-h-11 shrink-0" aria-label="CyclePay — Ir al Dashboard">
         <div class="flex justify-center items-center bg-brand rounded-xl size-8">
           <Repeat class="size-4 text-brand-foreground" />
         </div>
@@ -74,7 +74,7 @@ async function handleLogout() {
             v-for="item in APP_NAV_ITEMS"
             :key="item.name"
             :to="item.to"
-            class="inline-flex items-center gap-1.5 px-2.5 lg:px-3.5 py-1.5 rounded-full font-medium text-sm whitespace-nowrap transition-colors"
+            class="inline-flex items-center gap-1.5 px-3 lg:px-3.5 py-2 min-h-11 rounded-full font-medium text-xs lg:text-sm whitespace-nowrap transition-colors"
             :class="
               isActive(item.name)
                 ? 'bg-primary text-primary-foreground shadow-sm'
@@ -82,8 +82,7 @@ async function handleLogout() {
             "
           >
             <component :is="item.icon" class="size-4 shrink-0" />
-            <span class="hidden lg:inline">{{ item.label }}</span>
-            <span class="lg:hidden sr-only">{{ item.label }}</span>
+            <span>{{ item.label }}</span>
           </RouterLink>
         </div>
       </nav>
@@ -98,12 +97,13 @@ async function handleLogout() {
         <Button
           type="button"
           variant="secondary"
-          size="sm"
+          class="min-h-11"
           :disabled="isLoggingOut"
+          aria-label="Cerrar sesión"
           @click="handleLogout"
         >
           <LogOut class="size-4" />
-          <span class="hidden lg:inline">{{ isLoggingOut ? 'Cerrando...' : 'Salir' }}</span>
+          <span>{{ isLoggingOut ? 'Cerrando...' : 'Salir' }}</span>
         </Button>
       </div>
     </div>
@@ -114,13 +114,14 @@ async function handleLogout() {
         <div class="flex justify-center items-center bg-brand rounded-xl size-8 shrink-0">
           <Repeat class="size-4 text-brand-foreground" />
         </div>
-        <h1 class="font-semibold text-foreground text-base truncate">{{ pageTitle }}</h1>
+        <span class="font-semibold text-foreground text-base truncate">{{ pageTitle }}</span>
       </div>
 
       <Button
         type="button"
         variant="ghost"
         size="icon"
+        class="min-w-11 min-h-11"
         aria-label="Abrir menú"
         @click="mobileOpen = true"
       >
@@ -146,7 +147,7 @@ async function handleLogout() {
           v-for="item in APP_NAV_ITEMS"
           :key="item.name"
           :to="item.to"
-          class="flex items-center gap-3 px-3 py-2.5 rounded-full font-medium text-sm transition-colors"
+          class="flex items-center gap-3 px-3 py-2.5 min-h-11 rounded-full font-medium text-sm transition-colors"
           :class="
             isActive(item.name)
               ? 'bg-primary text-primary-foreground'
@@ -164,7 +165,7 @@ async function handleLogout() {
         <Button
           type="button"
           variant="secondary"
-          class="justify-start w-full"
+          class="justify-start w-full min-h-11"
           :disabled="isLoggingOut"
           @click="handleLogout"
         >

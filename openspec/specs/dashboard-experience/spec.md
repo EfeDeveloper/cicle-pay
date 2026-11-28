@@ -32,8 +32,7 @@ The dashboard SHALL render a dark-styled side panel summarizing total committed 
 ### Requirement: Visual Financial Health and Status Cards
 The dashboard SHALL render a secondary bento row displaying:
 1. Paid summary with current completion rate (%) and lightweight multi-month payment history trend.
-2. A savings goal preview card with projected target savings and call to action.
-3. An overall payment status card featuring a responsive Donut chart comparing paid vs pending amounts, pending breakdown (fixed vs variable), and projected cash flow trend curve.
+2. An overall payment status card featuring a responsive Donut chart comparing paid vs pending amounts and pending breakdown (fixed vs variable), or a neutral empty state when total amounts equal zero.
 
 #### Scenario: Paid vs Pending breakdown visualization
 - **GIVEN** paid expenses total 750,000 and pending expenses total 43,000
@@ -41,10 +40,10 @@ The dashboard SHALL render a secondary bento row displaying:
 - **THEN** the Donut chart reflects the proportional ratio of paid vs pending amounts
 - **AND** the legend and count display exact amounts for paid and pending expenses
 
-#### Scenario: Savings Goal placeholder interaction
-- **GIVEN** the savings goal preview card is displayed
-- **WHEN** the user clicks the "Establecer Meta" action
-- **THEN** the interface triggers an informative preview feedback without mutating Firestore records
+#### Scenario: Overall payment status empty state
+- **GIVEN** total expenses in the period equal 0
+- **WHEN** the user views the overall payment status card
+- **THEN** the card renders a neutral empty state ("Sin movimientos este mes") without synthetic chart values
 
 ### Requirement: Upcoming Expenses List Presentation
 The dashboard SHALL render pending expenses under the "Próximos por pagar" section with responsive item cards including checkbox toggle, category icon badge, expense title, optional note badge, amount, and pending status pill. The list SHALL prioritize payment order by `dueDay` ascending within the loaded period and SHALL NOT depend on the current calendar day. Expenses without `dueDay` SHALL appear after expenses with valid `dueDay`. When two expenses share the same `dueDay`, the order SHALL be deterministic across reloads.

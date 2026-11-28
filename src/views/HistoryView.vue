@@ -15,25 +15,38 @@ import {
   type DueDayFilter,
 } from '@/lib/dueDayCalendar'
 import { toExpenseDetail, type RecordDetail } from '@/lib/recordDetail'
+import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Progress } from '@/components/ui/progress'
-import { CalendarX2, Search } from '@lucide/vue'
+import { AlertCircle, CalendarX2, RefreshCw, Search } from '@lucide/vue'
 
 const store = useExpenseStore()
 const { currentPeriod, setPeriod, periodLabel } = usePeriod()
 const ready = ref(false)
+const loadError = ref<string | null>(null)
 
 // Load expenses when period changes
 const searchQuery = ref('')
 const dueDayFilter = ref<DueDayFilter>(null)
 
+async function loadExpenses(period: string) {
+  loadError.value = null
+  try {
+    await store.fetchExpenses(period)
+  } catch {
+    loadError.value =
+      'No se pudo cargar el historial de este período. Verifica tu conexión e intenta nuevamente.'
+  } finally {
+    ready.value = true
+  }
+}
+
 watch(
   currentPeriod,
   async (period) => {
     dueDayFilter.value = null
-    await store.fetchExpenses(period)
-    ready.value = true
+    await loadExpenses(period)
   },
   { immediate: true },
 )
@@ -82,12 +95,12 @@ const historyHeading = computed(() => {
 
 <template>
   <div class="space-y-5 mx-auto p-4 md:p-8 max-w-5xl">
-    <h2
-      class="text-left font-semibold text-foreground text-xl tracking-tight"
+    <h1
+      class="text-left font-bold text-foreground text-2xl tracking-tight"
       :class="{ capitalize: isMonthHeading }"
     >
       {{ historyHeading }}
-    </h2>
+    </h1>
 
     <!-- Period summary bar -->
     <div v-if="store.loading && !ready" class="space-y-2">
@@ -106,6 +119,7 @@ const historyHeading = computed(() => {
           v-model="dueDayFilter"
           :period-key="currentPeriod"
           :marks="dueDayMarks"
+          :items="queriedExpenses"
           mode="status"
           :has-undated="hasUndated"
           allow-period-change
@@ -119,29 +133,54 @@ const historyHeading = computed(() => {
         <Skeleton class="rounded-full h-3" />
       </div>
 
+      <Card
+        v-else-if="loadError"
+        class="shadow-card mx-auto max-w-xl border border-border rounded-3xl"
+      >
+        <CardContent class="flex flex-col items-center gap-4 py-12">
+          <div
+            class="flex justify-center items-center bg-rose-50 dark:bg-rose-950/40 rounded-full size-14 text-rose-600 dark:text-rose-400"
+          >
+            <AlertCircle class="size-7" />
+          </div>
+          <div class="text-center">
+            <p class="font-semibold text-foreground text-base">Error al cargar el historial</p>
+            <p class="mx-auto mt-1 max-w-[36ch] text-neutral-600 dark:text-neutral-400 text-sm">
+              {{ loadError }}
+            </p>
+          </div>
+          <Button class="rounded-full px-5" @click="loadExpenses(currentPeriod)">
+            <RefreshCw class="size-4" />
+            Reintentar
+          </Button>
+        </CardContent>
+      </Card>
+
       <div v-else-if="store.expenses.length > 0" class="space-y-4">
       <!-- Summary card -->
       <Card>
         <CardHeader class="pb-3">
-          <CardTitle class="text-sm font-medium text-muted-foreground">Resumen del período</CardTitle>
+          <CardTitle class="text-sm font-medium text-neutral-600 dark:text-neutral-400">
+            Resumen del período
+          </CardTitle>
         </CardHeader>
         <CardContent class="space-y-3">
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:text-center">
             <div class="flex sm:flex-col items-baseline sm:items-center justify-between gap-2 min-w-0">
-              <p class="text-xs text-muted-foreground shrink-0">Total</p>
+              <p class="text-xs text-neutral-600 dark:text-neutral-400 shrink-0">Total</p>
               <p class="min-w-0 font-bold tabular-nums text-sm md:text-base text-foreground wrap-break-word">
                 {{ formatCurrency(store.summary.totalAmount) }}
               </p>
             </div>
             <div class="flex sm:flex-col items-baseline sm:items-center justify-between gap-2 min-w-0">
-              <p class="text-xs text-muted-foreground shrink-0">Pagado</p>
-              <p class="min-w-0 font-bold tabular-nums text-sm md:text-base text-emerald-600 wrap-break-word">
+              <p class="text-xs text-neutral-600 dark:text-neutral-400 shrink-0">Pagado</p>
+              <p class="min-w-0 font-bold tabular-nums text-sm md:text-base text-emerald-700 dark:text-emerald-400 wrap-break-word">
                 {{ formatCurrency(store.summary.paidAmount) }}
               </p>
             </div>
             <div class="flex sm:flex-col items-baseline sm:items-center justify-between gap-2 min-w-0">
-              <p class="text-xs text-muted-foreground shrink-0">Pendiente</p>
-              <p class="min-w-0 font-bold tabular-nums text-sm md:text-base text-amber-600 wrap-break-word">
+              <p class="text-xs text-neutral-600 dark:text-neutral-400 shrink-0">Pendiente</p>
+              <p class="min-w-0 font-bold tabular-nums text-sm md:text-base text-amber-700 dark:text-amber-400 wrap-break-word">
                 {{ formatCurrency(store.summary.pendingAmount) }}
               </p>
             </div>
@@ -149,11 +188,15 @@ const historyHeading = computed(() => {
 
           <!-- Progress -->
           <div class="space-y-1">
-            <div class="flex justify-between text-xs text-muted-foreground">
+            <div class="flex justify-between text-xs text-neutral-600 dark:text-neutral-400">
               <span>{{ store.summary.paidCount }}/{{ store.summary.totalCount }} pagados</span>
               <span>{{ progressValue }}%</span>
             </div>
-            <Progress :model-value="progressValue" class="h-2" />
+            <Progress
+              :model-value="progressValue"
+              :aria-label="`Progreso de pagos: ${progressValue}%`"
+              class="h-2"
+            />
           </div>
         </CardContent>
       </Card>
@@ -177,7 +220,7 @@ const historyHeading = computed(() => {
             <p class="text-sm font-medium text-foreground">
               {{ isFilterActive ? 'Sin coincidencias' : 'Sin registros en este período' }}
             </p>
-            <p v-if="isFilterActive" class="text-xs text-muted-foreground mt-1">
+            <p v-if="isFilterActive" class="text-xs text-neutral-600 dark:text-neutral-400 mt-1">
               Prueba con otro día, nombre o categoría
             </p>
           </div>
@@ -194,7 +237,7 @@ const historyHeading = computed(() => {
         </div>
         <div class="text-center">
           <p class="text-sm font-medium text-foreground">Sin registros en este período</p>
-          <p class="text-xs text-muted-foreground mt-1 capitalize">{{ periodLabel }}</p>
+          <p class="text-xs text-neutral-600 dark:text-neutral-400 mt-1 capitalize">{{ periodLabel }}</p>
         </div>
       </div>
     </template>

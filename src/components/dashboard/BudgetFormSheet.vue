@@ -16,6 +16,7 @@ import { getCategoryIcon } from '@/lib/categoryVisuals'
 import { formatCurrency } from '@/services/expenseService'
 import { EXPENSE_CATEGORIES, type ExpenseCategory } from '@/types/expense'
 import type { CategoryCaps, SaveBudgetInput } from '@/types/budget'
+import { ChevronDown } from '@lucide/vue'
 
 const props = withDefaults(
   defineProps<{
@@ -51,6 +52,7 @@ const total = ref('')
 const caps = ref<CapFields>(emptyCaps())
 const totalError = ref('')
 const capErrors = ref<Partial<Record<ExpenseCategory, string>>>({})
+const showCategoryCaps = ref(false)
 
 watch(
   () => props.open,
@@ -58,17 +60,20 @@ watch(
     if (!open) return
     total.value = props.initialTotal == null ? '' : String(props.initialTotal)
     const next = emptyCaps()
+    let hasPositiveCap = false
     if (props.initialCategories) {
       for (const category of EXPENSE_CATEGORIES) {
         const value = props.initialCategories[category]
         if (typeof value === 'number') {
           next[category] = String(value)
+          if (value > 0) hasPositiveCap = true
         }
       }
     }
     caps.value = next
     totalError.value = ''
     capErrors.value = {}
+    showCategoryCaps.value = hasPositiveCap
   },
 )
 
@@ -102,10 +107,12 @@ const isTotalValid = computed(() => {
   return Number.isFinite(amount) && amount > 0
 })
 
+const activeCapsCount = computed(() => Object.keys(parsedCaps.value.categories).length)
+
 const capsExceedTotal = computed(
   () =>
     isTotalValid.value &&
-    Object.keys(parsedCaps.value.categories).length > 0 &&
+    activeCapsCount.value > 0 &&
     capSum.value > parsedTotal.value,
 )
 
@@ -116,6 +123,9 @@ const canSubmit = computed(
 function handleSave() {
   totalError.value = isTotalValid.value ? '' : 'Ingresa un tope mayor a 0'
   capErrors.value = parsedCaps.value.errors
+  if (Object.keys(parsedCaps.value.errors).length > 0) {
+    showCategoryCaps.value = true
+  }
   if (!canSubmit.value) return
 
   const categories = parsedCaps.value.categories
@@ -143,7 +153,7 @@ function handleSave() {
       <div class="flex-1 space-y-5 px-2 sm:px-3 py-6 min-h-0 overflow-y-auto overscroll-contain">
         <div
           v-if="prefilledFromPrevious"
-          class="rounded-full border border-slate-200 bg-slate-50 px-3 py-2 text-center text-slate-700 text-xs"
+          class="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60 px-3.5 py-2.5 text-center text-slate-700 dark:text-slate-200 text-xs"
         >
           Tomamos los valores del mes anterior. Se guardarán en este período.
         </div>
@@ -160,6 +170,7 @@ function handleSave() {
             <div class="relative">
               <span
                 class="top-1/2 left-3 absolute text-muted-foreground text-sm -translate-y-1/2 pointer-events-none"
+                aria-hidden="true"
               >
                 $
               </span>
@@ -171,56 +182,92 @@ function handleSave() {
                 step="0.01"
                 placeholder="0.00"
                 class="pl-6"
+                :aria-invalid="Boolean(totalError)"
+                :aria-describedby="totalError ? 'budget-total-error' : undefined"
                 :class="{ 'border-destructive': totalError }"
               />
             </div>
-            <p v-if="totalError" class="text-destructive text-xs">{{ totalError }}</p>
+            <p v-if="totalError" id="budget-total-error" class="text-destructive text-xs">
+              {{ totalError }}
+            </p>
           </div>
         </div>
 
-        <div class="space-y-4 bg-card shadow-card p-5 border border-border/70 rounded-2xl">
-          <div class="space-y-1">
-            <p class="font-semibold text-sm">Cupos por categoría</p>
-            <p class="text-muted-foreground text-xs">
-              Opcional. Vacío significa que no vigilarás esa categoría.
-            </p>
-          </div>
+        <div class="bg-card shadow-card border border-border/70 rounded-2xl overflow-hidden">
+          <button
+            type="button"
+            class="flex items-center justify-between gap-3 w-full p-5 text-left hover:bg-muted/40 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+            :aria-expanded="showCategoryCaps"
+            aria-controls="budget-category-caps"
+            @click="showCategoryCaps = !showCategoryCaps"
+          >
+            <div class="space-y-0.5 min-w-0">
+              <p class="font-semibold text-sm text-foreground">
+                Límites por categoría (opcional)
+              </p>
+              <p class="text-muted-foreground text-xs">
+                {{
+                  activeCapsCount > 0
+                    ? `${activeCapsCount} ${activeCapsCount === 1 ? 'categoría configurada' : 'categorías configuradas'}`
+                    : 'Vacío significa que no vigilarás esa categoría.'
+                }}
+              </p>
+            </div>
+            <ChevronDown
+              class="size-4 text-muted-foreground shrink-0 transition-transform duration-200"
+              :class="{ 'rotate-180': showCategoryCaps }"
+              aria-hidden="true"
+            />
+          </button>
 
           <div
-            v-for="category in EXPENSE_CATEGORIES"
-            :key="category"
-            class="flex flex-col gap-1.5"
+            v-show="showCategoryCaps"
+            id="budget-category-caps"
+            class="space-y-4 px-5 pb-5 pt-3 border-t border-border/50"
           >
-            <Label :for="`budget-cap-${category}`" class="flex items-center gap-2">
-              <component :is="getCategoryIcon(category)" class="size-3.5 text-brand shrink-0" />
-              {{ category }}
-            </Label>
-            <div class="relative">
-              <span
-                class="top-1/2 left-3 absolute text-muted-foreground text-sm -translate-y-1/2 pointer-events-none"
+            <div
+              v-for="category in EXPENSE_CATEGORIES"
+              :key="category"
+              class="flex flex-col gap-1.5"
+            >
+              <Label :for="`budget-cap-${category}`" class="flex items-center gap-2">
+                <component :is="getCategoryIcon(category)" class="size-3.5 text-brand shrink-0" aria-hidden="true" />
+                {{ category }}
+              </Label>
+              <div class="relative">
+                <span
+                  class="top-1/2 left-3 absolute text-muted-foreground text-sm -translate-y-1/2 pointer-events-none"
+                  aria-hidden="true"
+                >
+                  $
+                </span>
+                <Input
+                  :id="`budget-cap-${category}`"
+                  v-model="caps[category]"
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  placeholder="0.00"
+                  class="pl-6"
+                  :aria-invalid="Boolean(capErrors[category])"
+                  :aria-describedby="capErrors[category] ? `budget-cap-${category}-error` : undefined"
+                  :class="{ 'border-destructive': capErrors[category] }"
+                />
+              </div>
+              <p
+                v-if="capErrors[category]"
+                :id="`budget-cap-${category}-error`"
+                class="text-destructive text-xs"
               >
-                $
-              </span>
-              <Input
-                :id="`budget-cap-${category}`"
-                v-model="caps[category]"
-                type="number"
-                min="0.01"
-                step="0.01"
-                placeholder="0.00"
-                class="pl-6"
-                :class="{ 'border-destructive': capErrors[category] }"
-              />
+                {{ capErrors[category] }}
+              </p>
             </div>
-            <p v-if="capErrors[category]" class="text-destructive text-xs">
-              {{ capErrors[category] }}
-            </p>
           </div>
         </div>
 
         <div
           v-if="capsExceedTotal"
-          class="rounded-full border border-amber-200 bg-amber-50 px-3 py-2 text-center text-amber-700 text-xs"
+          class="rounded-xl border border-amber-200 dark:border-amber-900/60 bg-amber-50 dark:bg-amber-950/40 px-3.5 py-2.5 text-center text-amber-800 dark:text-amber-200 text-xs"
         >
           La suma de cupos ({{ formatCurrency(capSum) }}) supera el tope. Puedes guardar igual: el
           tope del mes manda.
@@ -245,7 +292,7 @@ function handleSave() {
             </Button>
           </SheetClose>
           <Button type="button" class="flex-1" :disabled="saving" @click="handleSave">
-            Guardar presupuesto
+            {{ saving ? 'Guardando...' : 'Guardar presupuesto' }}
           </Button>
         </div>
       </SheetFooter>
