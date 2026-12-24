@@ -1,16 +1,7 @@
+import { auth } from '@/lib/firebase'
 import type { CreateManualExpenseInput } from '@/types/expense'
 
-export interface OcrTextResponse {
-  has_text: boolean
-  raw_text: string
-  lines: string[]
-  line_count: number
-  message?: string | null
-  processing_time_ms: number
-  engine?: string | null
-}
-
-export interface ExtractedExpensePayload {
+interface ExtractedExpensePayload {
   name: string
   amount: number
   category: string
@@ -18,209 +9,168 @@ export interface ExtractedExpensePayload {
   dueDay?: number | null
   periodKey: string
   status: 'pending' | 'paid'
-  source: 'manual'
-  templateId?: null
 }
 
-export interface AiExpenseExtractResponse {
+interface AiExpenseExtractResponse {
   success: boolean
   expense?: ExtractedExpensePayload | null
-  processing_time_ms: number
-  model?: string | null
-  message?: string | null
 }
 
-export class ReceiptScanError extends Error {
-  readonly code: 'INVALID_FILE' | 'FILE_TOO_LARGE' | 'NO_TEXT' | 'AI_UNAVAILABLE' | 'AI_ERROR' | 'NETWORK_ERROR'
-  readonly details?: unknown
+export type ReceiptScanErrorCode =
+  | 'INVALID_FILE'
+  | 'FILE_TOO_LARGE'
+  | 'NO_EXPENSE'
+  | 'UNAUTHENTICATED'
+  | 'RATE_LIMITED'
+  | 'BUSY'
+  | 'TIMEOUT'
+  | 'UNAVAILABLE'
+  | 'FAILED'
+  | 'CANCELLED'
 
-  constructor(
-    message: string,
-    code: 'INVALID_FILE' | 'FILE_TOO_LARGE' | 'NO_TEXT' | 'AI_UNAVAILABLE' | 'AI_ERROR' | 'NETWORK_ERROR',
-    details?: unknown,
-  ) {
+const ERROR_MESSAGES: Record<ReceiptScanErrorCode, string> = {
+  INVALID_FILE: 'Formato de imagen no soportado. Usa archivos PNG, JPG o WEBP.',
+  FILE_TOO_LARGE: 'La imagen es demasiado grande. Usa una de hasta 10 MB y 25 megapíxeles.',
+  NO_EXPENSE:
+    'No pudimos identificar los datos del gasto. Prueba con una foto más nítida e iluminada.',
+  UNAUTHENTICATED: 'Tu sesión no es válida. Cierra sesión y vuelve a entrar.',
+  RATE_LIMITED: 'Alcanzaste el límite de escaneos. Intenta de nuevo en un minuto.',
+  BUSY: 'Se está procesando otro comprobante. Intenta de nuevo en unos segundos.',
+  TIMEOUT: 'El lector de recibos tardó demasiado en responder.',
+  UNAVAILABLE:
+    'El lector de recibos no está disponible.',
+  FAILED: 'El lector de recibos no pudo procesar la imagen.',
+  CANCELLED: 'Escaneo cancelado.',
+}
+
+/** Códigos de `detail.code` que devuelve el backend. */
+const BACKEND_ERROR_CODES: Record<string, ReceiptScanErrorCode> = {
+  invalid_image: 'INVALID_FILE',
+  image_too_large: 'FILE_TOO_LARGE',
+  unextractable_expense: 'NO_EXPENSE',
+  unauthenticated: 'UNAUTHENTICATED',
+  rate_limited: 'RATE_LIMITED',
+  ai_busy: 'BUSY',
+  ai_timeout: 'TIMEOUT',
+  ai_offline: 'UNAVAILABLE',
+  auth_unavailable: 'UNAVAILABLE',
+}
+
+/** Errores en los que repetir con la misma foto no cambiaría el resultado. */
+const NEEDS_ANOTHER_IMAGE: readonly ReceiptScanErrorCode[] = [
+  'INVALID_FILE',
+  'FILE_TOO_LARGE',
+  'NO_EXPENSE',
+]
+
+export class ReceiptScanError extends Error {
+  readonly code: ReceiptScanErrorCode
+
+  constructor(code: ReceiptScanErrorCode, message = ERROR_MESSAGES[code]) {
     super(message)
     this.name = 'ReceiptScanError'
     this.code = code
-    this.details = details
+  }
+
+  get needsAnotherImage(): boolean {
+    return NEEDS_ANOTHER_IMAGE.includes(this.code)
   }
 }
 
-const ALLOWED_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.webp']
-const ALLOWED_MIME_TYPES = ['image/png', 'image/jpeg', 'image/webp']
-const MAX_IMAGE_SIZE_BYTES = 10 * 1024 * 1024 // 10 MB
+export const RECEIPT_MIME_TYPES = ['image/png', 'image/jpeg', 'image/webp']
+const MAX_IMAGE_SIZE_BYTES = 10 * 1024 * 1024
 
-export function getBackendBaseUrl(): string {
-  const url = import.meta.env.VITE_BACKEND_API_URL || 'http://192.168.0.50:8092'
+/** Mayor que la espera máxima del backend (cola de 5 s + 60 s de respuesta de la IA). */
+const REQUEST_TIMEOUT_MS = 75_000
+
+function getBackendBaseUrl(): string {
+  const url = import.meta.env.VITE_BACKEND_API_URL
+  if (!url) {
+    console.error('Falta configurar VITE_BACKEND_API_URL.')
+    throw new ReceiptScanError('UNAVAILABLE')
+  }
   return url.replace(/\/+$/, '')
 }
 
-/**
- * Valida formato y peso del archivo antes de subirlo
- */
-export function validateReceiptFile(file: File): void {
-  if (!file) {
-    throw new ReceiptScanError('No se seleccionó ningún archivo.', 'INVALID_FILE')
+function validateReceiptFile(file: File): void {
+  if (!RECEIPT_MIME_TYPES.includes(file.type)) {
+    throw new ReceiptScanError('INVALID_FILE')
   }
-
-  const name = file.name.toLowerCase()
-  const hasValidExtension = ALLOWED_EXTENSIONS.some((ext) => name.endsWith(ext))
-  const hasValidMime = ALLOWED_MIME_TYPES.includes(file.type) || file.type.startsWith('image/')
-
-  if (!hasValidExtension && !hasValidMime) {
-    throw new ReceiptScanError(
-      'Formato de imagen no soportado. Usa archivos PNG, JPG, JPEG o WEBP.',
-      'INVALID_FILE',
-    )
-  }
-
   if (file.size > MAX_IMAGE_SIZE_BYTES) {
-    throw new ReceiptScanError(
-      'La imagen excede el tamaño máximo permitido de 10 MB.',
-      'FILE_TOO_LARGE',
-    )
+    throw new ReceiptScanError('FILE_TOO_LARGE')
   }
 }
 
-/**
- * Extrae texto del comprobante mediante el servicio OCR del backend
- */
-export async function extractTextFromReceipt(file: File): Promise<OcrTextResponse> {
-  validateReceiptFile(file)
-
-  const formData = new FormData()
-  formData.append('file', file)
-
-  const backendUrl = getBackendBaseUrl()
-  let response: Response
-
+async function getIdToken(): Promise<string> {
+  const user = auth.currentUser
+  if (!user) throw new ReceiptScanError('UNAUTHENTICATED')
   try {
-    response = await fetch(`${backendUrl}/api/v1/ocr/extract-text`, {
-      method: 'POST',
-      body: formData,
-    })
+    return await user.getIdToken()
   } catch (err) {
+    const code = (err as { code?: string }).code
     throw new ReceiptScanError(
-      'No se pudo conectar con el servicio de OCR. Verifica tu conexión y que el backend esté en ejecución.',
-      'NETWORK_ERROR',
-      err,
+      code === 'auth/network-request-failed' ? 'UNAVAILABLE' : 'UNAUTHENTICATED',
     )
   }
-
-  if (!response.ok) {
-    let errorDetail = `Error ${response.status} al procesar OCR`
-    try {
-      const errJson = await response.json()
-      if (errJson?.detail) errorDetail = errJson.detail
-    } catch {
-      // Usar error genérico
-    }
-    throw new ReceiptScanError(errorDetail, 'NETWORK_ERROR')
-  }
-
-  return (await response.json()) as OcrTextResponse
 }
 
-/**
- * Infiere y estructura los datos de un gasto desde texto OCR
- */
-export async function extractExpenseFromOcr(
-  rawText: string,
-  periodKey?: string,
-): Promise<AiExpenseExtractResponse> {
-  if (!rawText.trim()) {
-    throw new ReceiptScanError('El texto para análisis con IA está vacío.', 'NO_TEXT')
-  }
-
-  const backendUrl = getBackendBaseUrl()
-  let response: Response
-
+async function toScanError(response: Response): Promise<ReceiptScanError> {
+  let detail: { code?: string; message?: string } | undefined
   try {
-    response = await fetch(`${backendUrl}/api/v1/ai/extract-expense`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        raw_text: rawText,
-        period_key: periodKey || undefined,
-      }),
-    })
-  } catch (err) {
-    throw new ReceiptScanError(
-      'No se pudo conectar con el servicio de IA. Verifica tu conexión y que el backend esté en ejecución.',
-      'NETWORK_ERROR',
-      err,
-    )
+    detail = (await response.json())?.detail
+  } catch {
+    // Respuesta sin JSON (por ejemplo, de un proxy): se usa el error genérico.
   }
-
-  if (response.status === 503) {
-    let msg = 'El modelo de IA no está disponible o excedió el tiempo límite.'
-    try {
-      const json = await response.json()
-      if (json?.detail) msg = json.detail
-    } catch {}
-    throw new ReceiptScanError(msg, 'AI_UNAVAILABLE')
-  }
-
-  if (response.status === 422) {
-    let msg = 'El texto no contiene datos suficientes para registrar un gasto.'
-    try {
-      const json = await response.json()
-      if (json?.detail) msg = json.detail
-    } catch {}
-    throw new ReceiptScanError(msg, 'AI_ERROR')
-  }
-
-  if (!response.ok) {
-    let errorDetail = `Error ${response.status} en el procesamiento con IA`
-    try {
-      const errJson = await response.json()
-      if (errJson?.detail) errorDetail = errJson.detail
-    } catch {}
-    throw new ReceiptScanError(errorDetail, 'AI_ERROR')
-  }
-
-  return (await response.json()) as AiExpenseExtractResponse
+  const code = BACKEND_ERROR_CODES[detail?.code ?? ''] ?? 'FAILED'
+  // Solo este mensaje aporta algo que el frontend no sabe: los segundos de espera.
+  return new ReceiptScanError(code, code === 'RATE_LIMITED' ? detail?.message : undefined)
 }
 
 /**
- * Orquesta el flujo completo de escaneo (OCR ➔ IA)
+ * Envía la foto del comprobante al backend y devuelve el gasto propuesto,
+ * que el usuario debe revisar antes de guardarlo.
  */
-export async function scanReceiptAndExtract(
+export async function scanReceipt(
   file: File,
-  periodKey?: string,
-  onStageChange?: (stage: 'ocr' | 'ai') => void,
+  options: { periodKey?: string; signal: AbortSignal },
 ): Promise<CreateManualExpenseInput> {
-  onStageChange?.('ocr')
-  const ocrResult = await extractTextFromReceipt(file)
+  const { periodKey, signal } = options
+  validateReceiptFile(file)
+  const backendUrl = getBackendBaseUrl()
+  const token = await getIdToken()
 
-  if (!ocrResult.has_text || !ocrResult.raw_text.trim()) {
-    throw new ReceiptScanError(
-      'No se encontró texto legible en la imagen. Asegúrate de que la foto esté enfocada e iluminada.',
-      'NO_TEXT',
-    )
+  const body = new FormData()
+  body.append('file', file)
+  if (periodKey) body.append('period_key', periodKey)
+
+  const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+  let result: AiExpenseExtractResponse
+  try {
+    const response = await fetch(`${backendUrl}/api/v1/ai/extract-expense-from-image`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      body,
+      signal: AbortSignal.any([signal, timeout]),
+    })
+    if (!response.ok) throw await toScanError(response)
+    result = (await response.json()) as AiExpenseExtractResponse
+  } catch (err) {
+    if (signal.aborted) throw new ReceiptScanError('CANCELLED')
+    if (err instanceof ReceiptScanError) throw err
+    if (timeout.aborted) throw new ReceiptScanError('TIMEOUT')
+    throw new ReceiptScanError('UNAVAILABLE')
   }
 
-  onStageChange?.('ai')
-  const aiResult = await extractExpenseFromOcr(ocrResult.raw_text, periodKey)
-
-  if (!aiResult.success || !aiResult.expense) {
-    throw new ReceiptScanError(
-      aiResult.message || 'No fue posible interpretar los datos del comprobante con IA.',
-      'AI_ERROR',
-    )
-  }
-
-  const expense = aiResult.expense
+  const { expense } = result
+  if (!result.success || !expense) throw new ReceiptScanError('NO_EXPENSE')
 
   return {
     name: expense.name,
-    amount: Number(expense.amount),
+    amount: expense.amount,
     category: expense.category,
-    periodKey: expense.periodKey || periodKey || '',
+    periodKey: expense.periodKey,
     dueDay: expense.dueDay ?? null,
     description: expense.description || undefined,
-    status: expense.status || 'pending',
+    status: expense.status,
   }
 }
