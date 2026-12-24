@@ -106,7 +106,12 @@ export const useBudgetStore = defineStore('budgets', () => {
     }
   }
 
+  function reset() {
+    budget.value = null
+  }
+
   return {
+    reset,
     budget,
     loading,
     saving,

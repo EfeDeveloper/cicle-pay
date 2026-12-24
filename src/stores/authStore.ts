@@ -1,8 +1,12 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import type { User } from 'firebase/auth'
+import { useBudgetStore } from '@/stores/budgetStore'
+import { useExpenseStore } from '@/stores/expenseStore'
+import { useTemplateStore } from '@/stores/templateStore'
 import {
   onAuthStateChange,
+  sendVerificationEmail,
   sendResetPassword,
   signInWithEmailPassword,
   signInWithGoogle,
@@ -60,6 +64,13 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
+  /** Evita que los datos de una cuenta queden en memoria para la siguiente. */
+  function clearUserData() {
+    useExpenseStore().reset()
+    useTemplateStore().reset()
+    useBudgetStore().reset()
+  }
+
   function initAuthListener(): Promise<void> {
     if (isAuthReady.value) {
       return Promise.resolve()
@@ -72,6 +83,7 @@ export const useAuthStore = defineStore('auth', () => {
     authReadyPromise = new Promise((resolve) => {
       let resolved = false
       stopAuthObserver = onAuthStateChange((nextUser) => {
+        if (user.value && user.value.uid !== nextUser?.uid) clearUserData()
         user.value = nextUser
         isAuthReady.value = true
 
@@ -99,7 +111,9 @@ export const useAuthStore = defineStore('auth', () => {
 
   async function registerEmail(email: string, password: string): Promise<void> {
     await withLoading(async () => {
-      await signUpWithEmailPassword(email, password)
+      const { user: newUser } = await signUpWithEmailPassword(email, password)
+      // La cuenta ya existe: si el correo falla, puede pedirse otro desde el lector.
+      await sendVerificationEmail(newUser).catch(() => undefined)
       await signOutUser()
     })
   }

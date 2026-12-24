@@ -81,7 +81,13 @@ export const useTemplateStore = defineStore('templates', () => {
     }
   }
 
+  function reset() {
+    templates.value = []
+    error.value = null
+  }
+
   return {
+    reset,
     templates,
     loading,
     error,

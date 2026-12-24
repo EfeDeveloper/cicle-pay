@@ -21,6 +21,7 @@ export type ReceiptScanErrorCode =
   | 'FILE_TOO_LARGE'
   | 'NO_EXPENSE'
   | 'UNAUTHENTICATED'
+  | 'EMAIL_NOT_VERIFIED'
   | 'RATE_LIMITED'
   | 'BUSY'
   | 'TIMEOUT'
@@ -34,6 +35,8 @@ const ERROR_MESSAGES: Record<ReceiptScanErrorCode, string> = {
   NO_EXPENSE:
     'No pudimos identificar los datos del gasto. Prueba con una foto más nítida e iluminada.',
   UNAUTHENTICATED: 'Tu sesión no es válida. Cierra sesión y vuelve a entrar.',
+  EMAIL_NOT_VERIFIED:
+    'Verifica tu correo para usar el lector: abre el enlace que te enviamos y pulsa Reintentar.',
   RATE_LIMITED: 'Alcanzaste el límite de escaneos. Intenta de nuevo en un minuto.',
   BUSY: 'Se está procesando otro comprobante. Intenta de nuevo en unos segundos.',
   TIMEOUT: 'El lector de recibos tardó demasiado en responder.',
@@ -49,6 +52,7 @@ const BACKEND_ERROR_CODES: Record<string, ReceiptScanErrorCode> = {
   image_too_large: 'FILE_TOO_LARGE',
   unextractable_expense: 'NO_EXPENSE',
   unauthenticated: 'UNAUTHENTICATED',
+  email_not_verified: 'EMAIL_NOT_VERIFIED',
   rate_limited: 'RATE_LIMITED',
   ai_busy: 'BUSY',
   ai_timeout: 'TIMEOUT',
@@ -105,8 +109,15 @@ async function getIdToken(): Promise<string> {
   const user = auth.currentUser
   if (!user) throw new ReceiptScanError('UNAUTHENTICATED')
   try {
-    return await user.getIdToken()
+    const { token, claims } = await user.getIdTokenResult()
+    if (claims.email_verified === true) return token
+
+    // El token no refleja una verificación reciente hasta que se renueva.
+    await user.reload()
+    if (!user.emailVerified) throw new ReceiptScanError('EMAIL_NOT_VERIFIED')
+    return await user.getIdToken(true)
   } catch (err) {
+    if (err instanceof ReceiptScanError) throw err
     const code = (err as { code?: string }).code
     throw new ReceiptScanError(
       code === 'auth/network-request-failed' ? 'UNAVAILABLE' : 'UNAUTHENTICATED',
