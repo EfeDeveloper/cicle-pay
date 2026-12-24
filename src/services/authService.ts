@@ -2,6 +2,7 @@ import {
   GoogleAuthProvider,
   createUserWithEmailAndPassword,
   onAuthStateChanged,
+  sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
@@ -34,6 +35,10 @@ export async function signInWithGoogle(): Promise<UserCredential> {
 
 export async function sendResetPassword(email: string): Promise<void> {
   await sendPasswordResetEmail(auth, email)
+}
+
+export async function sendVerificationEmail(user: User): Promise<void> {
+  await sendEmailVerification(user)
 }
 
 export async function signOutUser(): Promise<void> {

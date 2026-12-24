@@ -58,6 +58,7 @@ const dueDayOptions = Array.from({ length: 31 }, (_, i) => String(i + 1))
       <Input
         :id="`${props.idPrefix}-name`"
         v-model="name"
+        maxlength="120"
         :placeholder="props.namePlaceholder"
         :aria-invalid="Boolean(props.errors.name)"
         :aria-describedby="props.errors.name ? `${props.idPrefix}-name-error` : undefined"
