@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
+import { AlertCircle } from '@lucide/vue'
 
 const props = withDefaults(
   defineProps<{
@@ -178,6 +179,13 @@ function handleSave() {
       </SheetHeader>
 
       <div class="flex-1 space-y-5 px-2 sm:px-3 py-6 min-h-0 overflow-y-auto overscroll-contain">
+        <p
+          v-if="props.initialData"
+          class="flex items-start gap-2 bg-muted/40 px-3 py-2.5 border border-border/70 rounded-2xl text-xs"
+        >
+          <AlertCircle class="mt-px size-4 shrink-0" aria-hidden="true" />
+          Comprueba el importe, el comercio y la categoría: la lectura automática puede equivocarse.
+        </p>
         <ExpenseBaseFieldsSection
           id-prefix="manual"
           v-model:name="form.name"

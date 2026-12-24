@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { ref, watch, computed } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import type { CreateManualExpenseInput } from '@/types/expense'
-import { scanReceiptAndExtract, ReceiptScanError } from '@/services/receiptService'
+import { RECEIPT_MIME_TYPES, ReceiptScanError, scanReceipt } from '@/services/receiptService'
 import {
   AlertDialog,
   AlertDialogContent,
@@ -11,7 +11,6 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
-import { Progress } from '@/components/ui/progress'
 import {
   Camera,
   Image as ImageIcon,
@@ -43,31 +42,37 @@ const galleryInput = ref<HTMLInputElement | null>(null)
 const cameraInput = ref<HTMLInputElement | null>(null)
 const isDragging = ref(false)
 
-type ScanStatus = 'idle' | 'ocr' | 'ai' | 'error'
+type ScanStatus = 'idle' | 'processing' | 'error'
 const status = ref<ScanStatus>('idle')
-const errorMessage = ref('')
+const scanError = ref<ReceiptScanError | null>(null)
 const currentFile = ref<File | null>(null)
+let activeScan: AbortController | null = null
 
-const isProcessing = computed(() => status.value === 'ocr' || status.value === 'ai')
-
-const progressValue = computed(() => {
-  if (status.value === 'ocr') return 45
-  if (status.value === 'ai') return 85
-  return 0
-})
+const acceptedTypes = RECEIPT_MIME_TYPES.join(',')
+const isProcessing = computed(() => status.value === 'processing')
 
 watch(
   () => props.open,
   (open) => {
     if (open) {
       resetState()
+    } else {
+      abortScan()
     }
   },
 )
 
+onBeforeUnmount(abortScan)
+
+function abortScan() {
+  activeScan?.abort()
+  activeScan = null
+}
+
 function resetState() {
+  abortScan()
   status.value = 'idle'
-  errorMessage.value = ''
+  scanError.value = null
   currentFile.value = null
   if (galleryInput.value) galleryInput.value.value = ''
   if (cameraInput.value) cameraInput.value.value = ''
@@ -103,35 +108,31 @@ function onDrop(event: DragEvent) {
 }
 
 async function processFile(file: File) {
+  abortScan()
+  const scan = new AbortController()
+  activeScan = scan
   currentFile.value = file
-  errorMessage.value = ''
-  status.value = 'ocr'
+  scanError.value = null
+  status.value = 'processing'
 
   try {
-    const expense = await scanReceiptAndExtract(
-      file,
-      props.periodKey,
-      (stage) => {
-        status.value = stage
-      },
-    )
-
+    const expense = await scanReceipt(file, {
+      periodKey: props.periodKey,
+      signal: scan.signal,
+    })
+    if (activeScan !== scan) return
     emit('extracted', expense)
     emit('update:open', false)
   } catch (err: unknown) {
+    // Cancelado o sustituido por otro escaneo: ya no hay nada que mostrar.
+    if (activeScan !== scan) return
+    scanError.value = err instanceof ReceiptScanError ? err : new ReceiptScanError('FAILED')
     status.value = 'error'
-    if (err instanceof ReceiptScanError) {
-      errorMessage.value = err.message
-    } else if (err instanceof Error) {
-      errorMessage.value = err.message
-    } else {
-      errorMessage.value = 'Ocurrió un error inesperado al escanear el comprobante.'
-    }
   }
 }
 
 function handleRetry() {
-  resetState()
+  if (currentFile.value) processFile(currentFile.value)
 }
 
 function handleFallbackManual() {
@@ -145,14 +146,14 @@ function handleFallbackManual() {
   <input
     ref="galleryInput"
     type="file"
-    accept="image/png,image/jpeg,image/jpg,image/webp"
+    :accept="acceptedTypes"
     class="hidden"
     @change="onFileSelected"
   />
   <input
     ref="cameraInput"
     type="file"
-    accept="image/*"
+    :accept="acceptedTypes"
     capture="environment"
     class="hidden"
     @change="onFileSelected"
@@ -231,42 +232,39 @@ function handleFallbackManual() {
         </button>
 
         <p class="text-xs text-neutral-600 dark:text-neutral-400 text-center">
-          La imagen se analiza en memoria y no se almacena en el servidor.
+          La imagen se analiza en tu red local y no se almacena.
         </p>
       </div>
 
-      <!-- Estado: Procesando (OCR / IA) -->
-      <div v-else-if="isProcessing" class="space-y-4 py-6 text-center">
+      <!-- Estado: Procesando -->
+      <div v-else-if="isProcessing" role="status" class="space-y-4 py-6 text-center">
         <div class="relative mx-auto flex size-14 items-center justify-center rounded-full bg-brand/10 text-brand">
           <Loader2 class="size-7 animate-spin" />
         </div>
 
         <div class="space-y-1.5">
-          <p class="text-sm font-medium text-foreground">
-            {{ status === 'ocr' ? 'Leyendo imagen con OCR...' : 'Estructurando datos con IA...' }}
-          </p>
+          <p class="text-sm font-medium text-foreground">Leyendo comprobante...</p>
           <p class="text-xs text-neutral-600 dark:text-neutral-400">
-            {{ status === 'ocr' ? 'Detectando texto y montos en el documento.' : 'Infiriendo categoría, comercio y vencimiento.' }}
-          </p>
-        </div>
-
-        <div class="space-y-1 px-4">
-          <Progress :model-value="progressValue" class="h-2" />
-          <p class="text-xs text-neutral-600 dark:text-neutral-400 text-right">
-            {{ status === 'ocr' ? 'Paso 1 de 2' : 'Paso 2 de 2' }}
+            Suele tardar entre 5 y 15 segundos.
           </p>
         </div>
       </div>
 
       <!-- Estado: Error -->
-      <div v-else-if="status === 'error'" class="space-y-4 py-4 text-center">
+      <div v-else-if="status === 'error'" role="alert" class="space-y-4 py-4 text-center">
         <div class="mx-auto flex size-12 items-center justify-center rounded-full bg-destructive/10 text-destructive">
           <AlertCircle class="size-6" />
         </div>
         <div class="space-y-1">
           <p class="text-sm font-semibold text-foreground">No pudimos procesar el comprobante</p>
           <p class="text-xs text-neutral-600 dark:text-neutral-400 px-2">
-            {{ errorMessage }}
+            {{ scanError?.message }}
+          </p>
+          <p
+            v-if="currentFile && !scanError?.needsAnotherImage"
+            class="text-xs text-neutral-600 dark:text-neutral-400 px-2"
+          >
+            Conservamos tu foto para que puedas reintentar.
           </p>
         </div>
       </div>
@@ -282,11 +280,24 @@ function handleFallbackManual() {
           </Button>
         </template>
 
+        <template v-else-if="isProcessing">
+          <Button variant="outline" class="flex-1 sm:flex-initial" @click="resetState">
+            Cancelar
+          </Button>
+        </template>
+
         <template v-else-if="status === 'error'">
           <Button variant="outline" class="flex-1 sm:flex-initial" @click="handleFallbackManual">
             Ingreso manual
           </Button>
-          <Button class="flex-1 sm:flex-initial" @click="handleRetry">
+          <Button
+            v-if="scanError?.needsAnotherImage"
+            class="flex-1 sm:flex-initial"
+            @click="resetState"
+          >
+            Elegir otra imagen
+          </Button>
+          <Button v-else class="flex-1 sm:flex-initial" @click="handleRetry">
             Reintentar
           </Button>
         </template>
