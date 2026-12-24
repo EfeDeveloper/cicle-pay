@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import type { CreateManualExpenseInput } from '@/types/expense'
+import { auth } from '@/lib/firebase'
+import { sendVerificationEmail } from '@/services/authService'
+import { toast } from 'vue-sonner'
 import { RECEIPT_MIME_TYPES, ReceiptScanError, scanReceipt } from '@/services/receiptService'
 import {
   AlertDialog,
@@ -135,6 +138,22 @@ function handleRetry() {
   if (currentFile.value) processFile(currentFile.value)
 }
 
+const sendingVerification = ref(false)
+
+async function resendVerification() {
+  const user = auth.currentUser
+  if (!user || sendingVerification.value) return
+  sendingVerification.value = true
+  try {
+    await sendVerificationEmail(user)
+    toast.success('Te enviamos un correo de verificación.')
+  } catch {
+    toast.error('No se pudo enviar el correo. Intenta de nuevo en unos minutos.')
+  } finally {
+    sendingVerification.value = false
+  }
+}
+
 function handleFallbackManual() {
   emit('update:open', false)
   emit('fallbackManual')
@@ -266,6 +285,16 @@ function handleFallbackManual() {
           >
             Conservamos tu foto para que puedas reintentar.
           </p>
+          <Button
+            v-if="scanError?.code === 'EMAIL_NOT_VERIFIED'"
+            type="button"
+            variant="link"
+            class="min-h-11"
+            :disabled="sendingVerification"
+            @click="resendVerification"
+          >
+            {{ sendingVerification ? 'Enviando...' : 'Enviar correo de verificación' }}
+          </Button>
         </div>
       </div>
 

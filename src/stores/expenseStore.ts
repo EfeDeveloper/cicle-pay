@@ -122,7 +122,13 @@ export const useExpenseStore = defineStore('expenses', () => {
     }
   }
 
+  function reset() {
+    expenses.value = []
+    currentPeriod.value = getCurrentPeriodKey()
+  }
+
   return {
+    reset,
     expenses,
     loading,
     isGeneratingForPeriod,

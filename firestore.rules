@@ -40,8 +40,40 @@ service cloud.firestore {
         || (data.dueDay is int && data.dueDay >= 1 && data.dueDay <= 31);
     }
 
+    function isShortText(value, maxLength) {
+      return value is string && value.size() > 0 && value.size() <= maxLength;
+    }
+
+    function isOptionalTimestamp(data, field) {
+      return !(field in data) || data[field] == null || data[field] is timestamp;
+    }
+
+    // Solo se revisan los campos que cambian: un documento antiguo con campos
+    // que ya no se usan debe poder seguir actualizándose.
+    function onlyChanges(fields) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(fields);
+    }
+
+    function expenseFields() {
+      return ['userId', 'templateId', 'source', 'periodKey', 'name', 'description',
+        'dueDay', 'amount', 'category', 'status', 'paidAt', 'createdAt'];
+    }
+
+    function templateFields() {
+      return ['userId', 'name', 'description', 'dueDay', 'amount', 'category',
+        'isActive', 'createdAt', 'updatedAt'];
+    }
+
+    function budgetFields() {
+      return ['userId', 'periodKey', 'totalAmount', 'categories', 'createdAt', 'updatedAt'];
+    }
+
     function isValidMonthlyExpense(data, periodKey) {
       return isValidStatus(data.status)
+        && isShortText(data.name, 200)
+        && isShortText(data.category, 40)
+        && isOptionalTimestamp(data, 'createdAt')
+        && isOptionalTimestamp(data, 'paidAt')
         && isValidSource(data.source)
         && isValidPeriodKey(data.periodKey)
         && data.periodKey == periodKey
@@ -50,12 +82,17 @@ service cloud.firestore {
         && isValidDueDay(data)
         && (
           (data.source == 'manual' && data.templateId == null)
-          || (data.source == 'template' && data.templateId is string)
+          || (data.source == 'template' && isShortText(data.templateId, 128))
         );
     }
 
     function isValidExpenseTemplate(data) {
       return isValidAmount(data.amount)
+        && isShortText(data.name, 200)
+        && isShortText(data.category, 40)
+        && (!('isActive' in data) || data.isActive is bool)
+        && isOptionalTimestamp(data, 'createdAt')
+        && isOptionalTimestamp(data, 'updatedAt')
         && isValidDescription(data)
         && isValidDueDay(data);
     }
@@ -103,6 +140,8 @@ service cloud.firestore {
         && data.periodKey == periodKey
         && isValidPeriodKey(data.periodKey)
         && isValidAmount(data.totalAmount)
+        && isOptionalTimestamp(data, 'createdAt')
+        && isOptionalTimestamp(data, 'updatedAt')
         && isValidCategoryCaps(data);
     }
 
@@ -113,9 +152,11 @@ service cloud.firestore {
         allow read: if isPathOwner(userId);
         allow create: if isPathOwner(userId)
           && isOwner(request.resource.data)
+          && request.resource.data.keys().hasOnly(templateFields())
           && isValidExpenseTemplate(request.resource.data);
         allow update: if isPathOwner(userId)
           && isOwner(resource.data)
+          && onlyChanges(templateFields())
           && isOwner(request.resource.data)
           && isValidExpenseTemplate(request.resource.data);
         allow delete: if isPathOwner(userId);
@@ -129,9 +170,11 @@ service cloud.firestore {
         allow read: if isPathOwner(userId);
         allow create: if isPathOwner(userId)
           && isOwner(request.resource.data)
+          && request.resource.data.keys().hasOnly(expenseFields())
           && isValidMonthlyExpense(request.resource.data, periodKey);
         allow update: if isPathOwner(userId)
           && isOwner(resource.data)
+          && onlyChanges(expenseFields())
           && isOwner(request.resource.data)
           && isValidMonthlyExpense(request.resource.data, periodKey);
         allow delete: if isPathOwner(userId);
@@ -141,9 +184,11 @@ service cloud.firestore {
       match /budgets/{periodKey} {
         allow read: if isPathOwner(userId);
         allow create: if isPathOwner(userId)
+          && request.resource.data.keys().hasOnly(budgetFields())
           && isValidBudget(request.resource.data, periodKey);
         allow update: if isPathOwner(userId)
           && isOwner(resource.data)
+          && onlyChanges(budgetFields())
           && isValidBudget(request.resource.data, periodKey);
         allow delete: if isPathOwner(userId)
           && isOwner(resource.data);

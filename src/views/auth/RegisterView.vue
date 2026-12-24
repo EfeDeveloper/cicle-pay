@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { reactive } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
+import { toast } from 'vue-sonner'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -102,6 +103,7 @@ async function submitRegister() {
 
   try {
     await authStore.registerEmail(form.email.trim(), form.password)
+    toast.success('Cuenta creada. Revisa tu correo para verificarla.')
     await router.replace('/auth/login')
   } catch {
     // Error global manejado por store
