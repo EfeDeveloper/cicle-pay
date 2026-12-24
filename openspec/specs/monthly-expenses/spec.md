@@ -241,30 +241,9 @@ The system SHALL support image acquisition adapted to the device context: on des
 - **WHEN** the user selects «Elegir de galería»
 - **THEN** the device photo library or file picker is displayed to select an existing receipt image
 
-### Requirement: Optical Character Recognition and AI extraction
-
-When a receipt image is selected, the system SHALL send the image to the OCR extraction endpoint (`POST /api/v1/ocr/extract-text`) and, upon receiving legible text (`has_text: true`), submit the extracted text and current period to the AI structuring endpoint (`POST /api/v1/ai/extract-expense`). During processing, the system SHALL display visual feedback indicating the current progress stage (OCR and AI inference).
-
-#### Scenario: Successful receipt extraction
-- **GIVEN** a valid receipt image containing legible expense data
-- **WHEN** the image is processed through the OCR and AI endpoints
-- **THEN** the system receives structured expense fields (`name`, `amount`, `category`, `dueDay`, `periodKey`, `status`, `description`) conforming to `CreateManualExpenseInput`
-
-#### Scenario: OCR detects no legible text
-- **GIVEN** an image with no recognizable text or a blank photo
-- **WHEN** the OCR endpoint returns `has_text: false`
-- **THEN** the system notifies the user that no legible text was found
-- **AND** the system does not call the AI extraction endpoint
-- **AND** provides an option to retry with another image or fill the form manually
-
-#### Scenario: Backend service unavailable or timeout
-- **GIVEN** the backend server or AI model is unreachable, returns 503, or times out
-- **WHEN** the scanning process encounters the network or server error
-- **THEN** the system shows an error notification with a retry action and allows the user to open the manual entry form directly
-
 ### Requirement: Pre-filled review before saving scanned expenses
 
-Upon successful OCR and AI extraction, the system SHALL open `ManualExpenseFormSheet` pre-populated with the inferred values. The system SHALL NOT persist the expense to Firestore without explicit user confirmation via the «Guardar gasto» action.
+Upon successful AI extraction, the system SHALL open `ManualExpenseFormSheet` pre-populated with the inferred values. The system SHALL NOT persist the expense to Firestore without explicit user confirmation via the «Guardar gasto» action.
 
 #### Scenario: Reviewing pre-filled expense data
 - **GIVEN** the AI extraction returned an expense with name "Supermercado", amount 45000, and category "Alimentación"
@@ -277,3 +256,29 @@ Upon successful OCR and AI extraction, the system SHALL open `ManualExpenseFormS
 - **WHEN** the user clicks «Guardar gasto»
 - **THEN** the expense is persisted under `payment_cycles/{uid}/expenses/{periodKey}/items/*` with `source: 'manual'` and `templateId: null`
 - **AND** the sheet closes and the expense appears in the current period list
+
+### Requirement: Single-step AI receipt extraction
+
+When a receipt image is selected, the system SHALL send the image and current period to `POST /api/v1/ai/extract-expense-from-image` with the user's Firebase ID token. The system SHALL show a single processing state and SHALL allow the user to cancel it.
+
+#### Scenario: Successful receipt extraction
+- **GIVEN** a signed-in user and a legible receipt image
+- **WHEN** the image is processed
+- **THEN** the system receives expense fields conforming to `CreateManualExpenseInput`
+- **AND** opens the review form without persisting the expense
+
+#### Scenario: Receipt reader unavailable
+- **GIVEN** the AI server or backend is unreachable
+- **WHEN** the user scans a receipt
+- **THEN** the system reports that the receipt reader is unavailable
+- **AND** keeps the selected image and offers retry and manual entry
+
+#### Scenario: User cancels processing
+- **GIVEN** a receipt is being processed
+- **WHEN** the user selects «Cancelar»
+- **THEN** the request is aborted and no expense is created
+
+#### Scenario: Image without expense data
+- **GIVEN** an image without identifiable expense data
+- **WHEN** the backend returns `unextractable_expense`
+- **THEN** the system offers another image or manual entry
